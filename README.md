@@ -1,76 +1,55 @@
 # IAK Kelompok 6 · Modul Keuangan (Spotify)
 
-Server **Keuangan** untuk Final Project UAS Integrasi Aplikasi Korporasi 2026, Tema Software (studi kasus Spotify, data simulasi).
-Keuangan menerima tagihan dari **CRM**, utang royalti dan tagihan vendor dari **SCM**, serta penggajian dari **HRM**, lalu mencatat jurnal otomatis, membayar (simulasi), memberi tahu sistem asal, dan menyusun laporan keuangan.
+Server **Keuangan** untuk Final Project UAS Integrasi Aplikasi Korporasi 2026, Tema Software, dengan studi kasus Spotify dan data simulasi.
 
 Anggota: Timotius Christopher Patrick Sihombing, Andrew Devalent Caunang, Evan Nathaniel Susanto, Yesa Putra Giventta.
+
+## Peran Keuangan di antara empat sistem
+
+Spotify dalam proyek ini dipecah menjadi empat sistem yang dibuat empat kelompok berbeda dan saling memanggil lewat REST API: **CRM**, **SCM**, **HRM**, dan **Keuangan**. Keuangan adalah tempat semua uang dicatat. Sistem lain mengirim kejadian bisnisnya ke sini; Keuangan mengubahnya menjadi jurnal, membayar (simulasi), lalu memberi tahu sistem asal.
+
+| Dari | Yang dikirim ke Keuangan | Yang dilakukan Keuangan | Panggilan balik |
+|---|---|---|---|
+| CRM | Tagihan langganan pelanggan (`POST /v1/invoice`) | Membuat invoice dan piutang, mencatat pendapatan | `PUT /v1/langganan/{id}/status` saat lunas atau lewat jatuh tempo |
+| SCM | Royalti label/pemasok (`POST /v1/royalti`) dan tagihan vendor CDN (`POST /v1/tagihan-vendor`) | Mencatat utang dan beban; saat bayar, mengambil rekening tujuan dari SCM | `PUT /v1/royalti/{id}/status` |
+| HRM | Penggajian bulanan per divisi (`POST /v1/penggajian`) | Mencatat utang dan beban gaji | `PUT /v1/penggajian/{id}/status` |
+| Siapa saja | Permintaan laporan (`GET /v1/laporan/...`) | Laba rugi, neraca, arus kas, umur piutang | – |
+
+Alur penggajian dengan HRM (Kelompok 10), sebagai contoh:
+
+1. HRM menghitung gaji, minta token ke Keuangan, lalu mengirim `GAJI-2026-12`.
+2. Keuangan menjawab `201` dan menyimpannya sebagai utang gaji *menunggu bayar* (kiriman ulang dengan ref sama dijawab `409`).
+3. Petugas keuangan menekan **Bayar**. Kas berkurang, jurnal tercatat, lalu Keuangan memanggil HRM agar statusnya berubah menjadi *dibayar*.
+4. HRM bisa mencocokkan total gajinya dengan `beban.gaji` di laporan laba rugi Keuangan.
 
 ## Fitur
 
 | Bagian | Isi |
 |---|---|
-| REST API `/v1` | Token OAuth 15 menit, invoice, royalti, penggajian, tagihan vendor, laporan, reset demo. Lihat `/ui/api-docs`. |
-| Mesin jurnal | Jurnal dibuat otomatis dari pola di `keuangan/seed/keuangan.json`; jurnal tidak seimbang ditolak. Dokumen, pembayaran, dan jurnal disimpan dalam satu transaksi database. |
-| Anti dobel | Pasangan (pengirim, `ref`) yang sama ditolak `409` (dijaga `UNIQUE` di database). Respons 409 invoice ikut membawa `invoice_id`. |
-| Panggilan balik | Setelah bayar: `PUT /v1/langganan/{id}/status` (CRM), `PUT /v1/royalti/{id}/status` (SCM), `PUT /v1/penggajian/{id}/status` (HRM). Gagal → disimpan, ada tombol **Kirim ulang**. |
-| Fitur A | Umur piutang + tombol **Cek jatuh tempo** yang menandai invoice `lewat_jatuh_tempo` dan meminta CRM menangguhkan langganan. |
-| Fitur B | Buku besar, neraca saldo, neraca, arus kas (metode langsung), semuanya dihitung dari jurnal dan saling dicek silang. |
-| Tampilan web `/ui` | Ringkasan, invoice, utang royalti/gaji/vendor, jurnal, buku besar, laporan, log API langsung, indikator koneksi CRM/SCM/HRM, tombol Reset data demo. |
+| REST API `/v1` | Token OAuth (client credentials, 15 menit), invoice, royalti, penggajian, tagihan vendor, laporan, health, reset demo. Dokumentasi lengkap ada di halaman `/ui/api-docs`. |
+| Hak akses per client | Tiap endpoint hanya boleh dipanggil client yang berhak, misalnya `/v1/penggajian` hanya `hrm` dan `/v1/invoice` hanya `crm`. |
+| Mesin jurnal | Jurnal dibuat otomatis dari pola di `keuangan/seed/keuangan.json`. Jurnal yang tidak seimbang ditolak. Dokumen, pembayaran, dan jurnal disimpan dalam satu transaksi database. |
+| Anti dobel | Pasangan (pengirim, `ref`) yang sama ditolak `409`, dijaga `UNIQUE` di database, sehingga tombol kirim ulang di sistem lain aman. |
+| Tahan gangguan | Kalau sistem lain mati saat dipanggil balik, transaksi tetap tersimpan, panggilannya masuk antrean, dan ada tombol **Kirim ulang**. |
+| Fitur A · Umur piutang | Tombol **Cek jatuh tempo** menandai invoice yang terlambat dan meminta CRM menangguhkan langganannya. |
+| Fitur B · Laporan | Buku besar, neraca saldo, neraca, dan arus kas metode langsung, semuanya dihitung dari jurnal dan saling dicek silang. |
+| Tampilan web `/ui` | Ringkasan, invoice, utang royalti/gaji/vendor, jurnal, buku besar, laporan, log API langsung, lampu koneksi CRM/SCM/HRM, dan reset data demo. |
+| Server tiruan | `mock/mock_mitra.py` meniru CRM, SCM, atau HRM selama kelompok lain belum siap, lengkap dengan tombol untuk mematikannya. |
 
-## Menjalankan di laptop
+## Akuntansi
 
-Butuh Python 3.11+.
+Bagan akun berisi 10 akun (kas, piutang, utang royalti/gaji/vendor, modal, pendapatan langganan, beban royalti/gaji/CDN) dengan saldo awal kas Rp2 miliar. Pencatatan memakai basis akrual: beban diakui saat tagihan diterima, kas berubah saat dibayar.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-```
+Skenario lengkap di proposal menghasilkan pendapatan Rp86.990, beban Rp358.093.800, rugi Rp358.006.810, dan kas akhir Rp1.641.993.190. Angka ini juga diperiksa di uji otomatis.
 
-1. Salin konfigurasi lalu ganti semua secret (file `config.json` tidak ikut di-push):
+## Teknologi
 
-   ```bash
-   cp config.contoh.json config.json
-   ```
-
-2. Jalankan server Keuangan:
-
-   ```bash
-   python run.py
-   ```
-
-   Buka http://127.0.0.1:5100/ui/ . Database SQLite dibuat otomatis di `instance/keuangan.db` dan diisi 10 akun + saldo awal kas Rp2 miliar.
-
-3. Selama kelompok lain belum siap, jalankan server tiruan (mock) di tiga terminal terpisah:
-
-   ```bash
-   python mock/mock_mitra.py --peran crm
-   ```
-
-   ```bash
-   python mock/mock_mitra.py --peran scm
-   ```
-
-   ```bash
-   python mock/mock_mitra.py --peran hrm
-   ```
-
-   Mock CRM di http://127.0.0.1:5101/, SCM di :5102, HRM di :5103. Masing-masing punya tombol untuk mengirim transaksi ke Keuangan dan tombol **Matikan server ini** untuk menguji Kirim ulang.
-
-## Uji otomatis
-
-```bash
-python -m pytest -q
-```
-
-Tes memakai sistem tiruan, termasuk skenario lengkap proposal (laba rugi Rp86.990 − Rp358.093.800 = rugi Rp358.006.810, kas akhir Rp1.641.993.190), duplikat 409, validasi 400, token kedaluwarsa, mitra mati lalu Kirim ulang, dan reset demo.
-
-## Integrasi dengan kelompok lain
-
-- `config.json` → `klien_masuk`: secret yang **kita** buat untuk `crm`, `scm`, `hrm`, dan `demo`. Bagikan secara pribadi.
-- `config.json` → `mitra`: alamat ngrok kelompok lain dan secret yang **mereka** berikan untuk `client_id` `keuangan`.
-- Publikasi lewat ngrok dengan domain statis, misalnya `ngrok http --url=<domain>.ngrok-free.app 5100`. Semua panggilan keluar sudah mengirim header `ngrok-skip-browser-warning: true`.
-- Sebelum gladi/demo, reset bersama lewat `POST /v1/demo/reset` (client `demo`), atau tombol **Reset data demo** di tampilan.
+- Python 3 dan Flask, dengan blueprint terpisah untuk API dan tampilan.
+- SQLite dengan mode WAL; transaksi `BEGIN IMMEDIATE` mencegah pembayaran ganda.
+- `requests` untuk memanggil sistem lain: token disimpan per sistem, diminta ulang saat `401`, timeout 5 detik, dan header `ngrok-skip-browser-warning`.
+- Tampilan Jinja dengan CSS dan JavaScript buatan sendiri, bergaya Spotify.
+- `pytest` untuk 21 uji otomatis, termasuk sistem lain yang mati lalu dikirim ulang.
+- ngrok untuk membuka server ke kelompok lain.
 
 ## Struktur
 
@@ -81,12 +60,17 @@ keuangan/
   jurnal.py        mesin jurnal dan penomoran (INV-2026-0001, PAY-..., JRN-...)
   layanan.py       aturan bisnis: validasi, invoice, utang, pembayaran, jatuh tempo
   laporan.py       laba rugi, neraca saldo, neraca, arus kas, umur piutang, buku besar
-  klien_keluar.py  client ke CRM/SCM/HRM: token per mitra, timeout 5 detik, antrean Kirim ulang, log
+  klien_keluar.py  client ke CRM/SCM/HRM: token, timeout, antrean kirim ulang, log
   api.py           /oauth/token dan /v1/... + log panggilan masuk
   ui.py            halaman /ui dan aksi tombol /ui/api/...
   templates/, static/
   seed/keuangan.json
-mock/mock_mitra.py  server tiruan CRM/SCM/HRM
-tests/              pytest
-run.py              titik masuk server (port 5100)
+mock/mock_mitra.py   server tiruan CRM/SCM/HRM
+skrip/setup.py       pengisian config.json dan ringkasan status
+tests/               pytest
+Nyalakan.command     menyalakan server, ngrok, dan server tiruan
+Matikan.command      mematikan semuanya
+run.py               titik masuk server (port 5100)
 ```
+
+Alamat sistem lain dan semua secret disimpan di `config.json`, yang tidak ikut di-push.
