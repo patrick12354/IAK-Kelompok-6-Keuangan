@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, empty %}
+{% block title %}Laporan{% endblock %}
+{% block crumb %}<p class="crumb">Pembukuan · semua angka dihitung dari jurnal, juga tersedia lewat <code>GET /v1/laporan/...</code></p>{% endblock %}
+{% macro cek(ok, teks_ok, teks_bad) -%}
+  {%- if ok %}<span class="check ok">{{ icon('check', 'i-xs') }}{{ teks_ok }}</span>{% else %}<span class="check bad">{{ icon('alert', 'i-xs') }}{{ teks_bad }}</span>{% endif -%}
+{%- endmacro %}
+{% block content %}
+<div class="toolbar" style="margin-bottom:16px" aria-label="Pemeriksaan silang laporan">
+  <span class="small muted" style="margin-right:4px">Pemeriksaan silang</span>
+  {{ cek(ns.seimbang, 'Neraca saldo seimbang', 'Neraca saldo tidak seimbang') }}
+  {{ cek(nr.seimbang, 'Aset = kewajiban + ekuitas', 'Neraca tidak seimbang') }}
+  {{ cek(ak.cocok_dengan_buku_besar, 'Arus kas = buku besar kas', 'Arus kas tidak cocok') }}
+</div>
+
+<div class="card">
+  <div class="card-h">
+    <nav class="ptabs bare" aria-label="Jenis laporan">
+      {% for k, n in [('laba-rugi','Laba rugi'),('neraca-saldo','Neraca saldo'),('neraca','Neraca'),('arus-kas','Arus kas'),('umur-piutang','Umur piutang')] %}
+        <a href="?tab={{ k }}&periode={{ periode }}&tanggal={{ tanggal }}" class="ptab {{ 'aktif' if tab == k }}">{{ n }}</a>
+      {% endfor %}
+    </nav>
+    <span class="spacer"></span>
+    <form class="toolbar" method="get">
+      <input type="hidden" name="tab" value="{{ tab }}">
+      {% if tab == 'umur-piutang' %}
+        <label class="small muted" for="tanggal">Tanggal acuan</label>
+        <input type="date" id="tanggal" name="tanggal" value="{{ tanggal }}" onchange="this.form.submit()">
+      {% else %}
+        <label class="small muted" for="periode">Periode</label>
+        <input type="month" id="periode" name="periode" value="{{ periode }}" onchange="this.form.submit()">
+      {% endif %}
+    </form>
+  </div>
+
+{% if tab == 'laba-rugi' %}
+  <div class="table-wrap">
+    <table class="t">
+      <tbody>
+        <tr class="grup"><td colspan="2">Pendapatan</td></tr>
+        {% for r in lr.rincian if r.jenis == 'pendapatan' %}<tr><td class="indent"><code>{{ r.kode }}</code> {{ r.nama }}</td><td class="num">{{ r.jumlah|rp }}</td></tr>{% endfor %}
+        <tr class="sub"><td class="indent"><b>Total pendapatan</b></td><td class="num"><b>{{ lr.pendapatan|rp }}</b></td></tr>
+        <tr class="grup"><td colspan="2">Beban</td></tr>
+        {% for r in lr.rincian if r.jenis == 'beban' %}<tr><td class="indent"><code>{{ r.kode }}</code> {{ r.nama }}</td><td class="num">{{ r.jumlah|rp }}</td></tr>{% endfor %}
+        <tr class="sub"><td class="indent"><b>Total beban</b></td><td class="num"><b>{{ lr.total_beban|rp }}</b></td></tr>
+        <tr class="total"><td style="font-size:15px">{{ 'Laba' if lr.laba_rugi >= 0 else 'Rugi' }} periode {{ periode|periode_nama }}</td><td class="num {{ 'neg' if lr.laba_rugi < 0 }}" style="font-size:15px">{{ lr.laba_rugi|rp }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="card-b small muted" style="margin:0;padding-top:12px">Basis akrual: pendapatan diakui saat invoice dibuat, bukan saat dibayar. Beban diakui saat utang diterima dari SCM/HRM.</p>
+
+{% elif tab == 'neraca-saldo' %}
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Akun</th><th class="num">Debit</th><th class="num">Kredit</th></tr></thead>
+      <tbody>
+      {% for a in ns.akun %}
+        <tr><td><code>{{ a.kode }}</code> {{ a.nama }}</td><td class="num">{{ a.debit|angka if a.debit else ('0' if a.saldo_normal == 'debit' else '') }}</td><td class="num">{{ a.kredit|angka if a.kredit else ('0' if a.saldo_normal == 'kredit' else '') }}</td></tr>
+      {% endfor %}
+      <tr class="total"><td>Total {{ '(seimbang)' if ns.seimbang else '(TIDAK seimbang)' }}</td><td class="num">{{ ns.total_debit|angka }}</td><td class="num">{{ ns.total_kredit|angka }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+{% elif tab == 'neraca' %}
+  <div class="grid g2" style="padding:0 20px 20px">
+    <div class="jurnal-box">
+      <div class="jh"><b>Aset</b></div>
+      <table class="t"><tbody>
+        {% for a in nr.aset %}<tr><td><code>{{ a.kode }}</code> {{ a.nama }}</td><td class="num">{{ a.jumlah|rp }}</td></tr>{% endfor %}
+        <tr class="total"><td>Total aset</td><td class="num">{{ nr.total_aset|rp }}</td></tr>
+      </tbody></table>
+    </div>
+    <div class="jurnal-box">
+      <div class="jh"><b>Kewajiban dan ekuitas</b></div>
+      <table class="t"><tbody>
+        <tr class="grup"><td colspan="2">Kewajiban</td></tr>
+        {% for a in nr.kewajiban %}<tr><td class="indent"><code>{{ a.kode }}</code> {{ a.nama }}</td><td class="num">{{ a.jumlah|rp }}</td></tr>{% endfor %}
+        <tr class="sub"><td class="indent"><b>Total kewajiban</b></td><td class="num"><b>{{ nr.total_kewajiban|rp }}</b></td></tr>
+        <tr class="grup"><td colspan="2">Ekuitas</td></tr>
+        {% for a in nr.ekuitas %}<tr><td class="indent">{% if a.kode != '-' %}<code>{{ a.kode }}</code> {% endif %}{{ a.nama }}</td><td class="num {{ 'neg' if a.jumlah < 0 }}">{{ a.jumlah|rp }}</td></tr>{% endfor %}
+        <tr class="sub"><td class="indent"><b>Total ekuitas</b></td><td class="num"><b>{{ nr.total_ekuitas|rp }}</b></td></tr>
+        <tr class="total"><td>Total kewajiban + ekuitas</td><td class="num">{{ nr.total_kewajiban_ekuitas|rp }}</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+{% elif tab == 'arus-kas' %}
+  <div class="table-wrap">
+    <table class="t"><tbody>
+      <tr><td>Saldo awal kas</td><td class="num">{{ ak.saldo_awal|rp }}</td></tr>
+      <tr class="grup"><td colspan="2">Kas masuk</td></tr>
+      {% for x in ak.masuk %}<tr><td class="indent">{{ x.nama }}</td><td class="num pos">{{ x.jumlah|rp }}</td></tr>{% else %}<tr><td class="indent muted" colspan="2">Belum ada</td></tr>{% endfor %}
+      <tr class="sub"><td class="indent"><b>Total kas masuk</b></td><td class="num"><b>{{ ak.total_masuk|rp }}</b></td></tr>
+      <tr class="grup"><td colspan="2">Kas keluar</td></tr>
+      {% for x in ak.keluar %}<tr><td class="indent">{{ x.nama }}</td><td class="num">({{ x.jumlah|rp }})</td></tr>{% else %}<tr><td class="indent muted" colspan="2">Belum ada</td></tr>{% endfor %}
+      <tr class="sub"><td class="indent"><b>Total kas keluar</b></td><td class="num"><b>({{ ak.total_keluar|rp }})</b></td></tr>
+      <tr class="total"><td>Kenaikan (penurunan) kas bersih</td><td class="num {{ 'neg' if ak.kenaikan_bersih < 0 }}">{{ ak.kenaikan_bersih|rp }}</td></tr>
+      <tr class="total"><td>Saldo akhir kas</td><td class="num">{{ ak.saldo_akhir|rp }}</td></tr>
+    </tbody></table>
+  </div>
+  <p class="card-b small muted" style="margin:0;padding-top:12px">Selisih laba rugi ({{ lr.laba_rugi|rp }}) dengan kenaikan kas bersih ({{ ak.kenaikan_bersih|rp }}) berasal dari invoice dan utang yang belum dibayar (basis akrual).</p>
+
+{% elif tab == 'umur-piutang' %}
+  <div class="grid g4" style="padding:0 20px 16px">
+    {% for k in up.kelompok %}
+      <div class="jurnal-box" style="padding:14px 16px">
+        <div class="small muted">{{ k.nama }}</div>
+        <div class="kpi-value {{ 'neg' if not loop.first and k.jumlah }}" style="font-size:20px;margin-top:4px">{{ k.jumlah|rp }}</div>
+        <div class="xs muted">{{ k.banyak }} invoice</div>
+      </div>
+    {% endfor %}
+  </div>
+  <div class="table-wrap">
+    {% if up.banyak %}
+    <table class="t hover">
+      <thead><tr><th>Pelanggan</th><th>Invoice</th><th>Jatuh tempo</th><th class="num">Terlambat</th><th class="num">Jumlah</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for k in up.kelompok if k.banyak %}
+        <tr class="grup"><td colspan="6">{{ k.nama }}</td></tr>
+        {% for i in k.invoice %}
+          <tr>
+            <td><div class="who"><span class="avatar">{{ i.nama_pelanggan|inisial }}</span><span><b>{{ i.nama_pelanggan }}</b><span>{{ i.langganan_id }}</span></span></div></td>
+            <td><a class="id" href="{{ url_for('ui.detail_invoice', invoice_id=i.invoice_id) }}">{{ i.invoice_id }}</a></td>
+            <td>{{ i.jatuh_tempo|tgl }}</td>
+            <td class="num">{{ i.hari_terlambat }} hari</td><td class="num"><b>{{ i.jumlah|rp }}</b></td><td>{{ status_badge(i.status) }}</td>
+          </tr>
+        {% endfor %}
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      {{ empty('Tidak ada piutang terbuka', 'Semua invoice sudah lunas per ' ~ (tanggal|tgl) ~ '.', 'check-circle') }}
+    {% endif %}
+  </div>
+{% endif %}
+</div>
+{% endblock %}

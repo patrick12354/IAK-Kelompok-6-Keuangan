@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, empty %}
+{% block title %}Invoice{% endblock %}
+{% block crumb %}<p class="crumb">Transaksi · dari CRM lewat <code>POST /v1/invoice</code></p>{% endblock %}
+{% block content %}
+{% set semua = hitung.values()|sum %}
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Piutang terbuka</span><span class="delta warn">{{ hitung.get('belum_bayar', 0) + hitung.get('lewat_jatuh_tempo', 0) }} invoice</span></div>
+    <div class="kpi-row"><span class="kpi-value">{{ total_piutang|rp }}</span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Lewat jatuh tempo</span>
+      <span class="delta {{ 'down' if hitung.get('lewat_jatuh_tempo') else 'up' }}">{{ hitung.get('lewat_jatuh_tempo', 0) }} invoice</span></div>
+    <div class="kpi-row"><span class="kpi-value">{{ hitung.get('lewat_jatuh_tempo', 0) }}</span><span class="kpi-note">langganan ditangguhkan</span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Sudah lunas</span><span class="delta up">{{ hitung.get('lunas', 0) }}/{{ semua }}</span></div>
+    <div class="kpi-row" style="width:100%"><div class="bar" style="flex:1"><span style="width:{{ (hitung.get('lunas', 0) / semua * 100) if semua else 0 }}%"></span></div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-h">
+    <h2>Invoice langganan</h2><span class="spacer"></span>
+    <label class="small muted" for="tanggal-acuan">Tanggal acuan</label>
+    <input type="date" id="tanggal-acuan" value="{{ HARI_INI }}">
+    <button class="btn" data-aksi="jatuh-tempo" title="Tandai invoice belum bayar yang jatuh temponya sudah lewat, lalu minta CRM menangguhkan langganannya">{{ icon('clock', 'i-sm') }}Cek jatuh tempo</button>
+  </div>
+  <nav class="ptabs" aria-label="Filter status">
+    <a href="?" class="ptab {{ 'aktif' if not status }}">Semua<span class="n">{{ semua }}</span></a>
+    <a href="?status=belum_bayar" class="ptab {{ 'aktif' if status == 'belum_bayar' }}">Belum bayar<span class="n">{{ hitung.get('belum_bayar', 0) }}</span></a>
+    <a href="?status=lewat_jatuh_tempo" class="ptab {{ 'aktif' if status == 'lewat_jatuh_tempo' }}">Lewat jatuh tempo<span class="n">{{ hitung.get('lewat_jatuh_tempo', 0) }}</span></a>
+    <a href="?status=lunas" class="ptab {{ 'aktif' if status == 'lunas' }}">Lunas<span class="n">{{ hitung.get('lunas', 0) }}</span></a>
+  </nav>
+  <div class="table-wrap">
+    {% if invoice %}
+    <table class="t hover">
+      <thead><tr><th>Pelanggan</th><th>Invoice</th><th>Paket</th><th>Jatuh tempo</th><th class="num">Jumlah</th><th>Status</th><th class="num">Aksi</th></tr></thead>
+      <tbody>
+      {% for i in invoice %}
+        <tr>
+          <td><div class="who"><span class="avatar">{{ i.nama_pelanggan|inisial }}<span class="av-src crm">C</span></span><span><b>{{ i.nama_pelanggan }}</b><span>{{ i.pelanggan_id }} · {{ i.langganan_id }}</span></span></div></td>
+          <td><a class="id" href="{{ url_for('ui.detail_invoice', invoice_id=i.invoice_id) }}">{{ i.invoice_id }}</a></td>
+          <td><code>{{ i.paket_id }}</code></td>
+          <td class="nowrap {{ 'neg' if i.status == 'lewat_jatuh_tempo' }}">{{ i.jatuh_tempo|tgl }}</td>
+          <td class="num"><b>{{ i.jumlah|rp }}</b></td>
+          <td>{{ status_badge(i.status) }}</td>
+          <td class="num">
+            {% if i.status != 'lunas' %}
+              <button class="btn btn-sm btn-primary" data-aksi="bayar-invoice" data-id="{{ i.invoice_id }}" data-jumlah="{{ i.jumlah|rp }}" data-nama="{{ i.nama_pelanggan }}">Bayar (simulasi)</button>
+            {% else %}<span class="small muted">{{ i.dibayar_pada|tgl }}</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      {{ empty('Belum ada invoice' ~ (' dengan status ini' if status else ''), 'Invoice muncul setelah CRM memanggil <code>POST /v1/invoice</code>.', 'receipt') }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

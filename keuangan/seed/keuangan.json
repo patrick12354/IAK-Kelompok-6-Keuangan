@@ -1,0 +1,102 @@
+{
+  "akun": [
+    {
+      "kode": "1-101",
+      "nama": "Kas",
+      "jenis": "aset"
+    },
+    {
+      "kode": "1-201",
+      "nama": "Piutang Usaha",
+      "jenis": "aset"
+    },
+    {
+      "kode": "2-101",
+      "nama": "Utang Royalti",
+      "jenis": "kewajiban"
+    },
+    {
+      "kode": "2-102",
+      "nama": "Utang Gaji",
+      "jenis": "kewajiban"
+    },
+    {
+      "kode": "2-103",
+      "nama": "Utang Vendor",
+      "jenis": "kewajiban"
+    },
+    {
+      "kode": "3-101",
+      "nama": "Modal",
+      "jenis": "ekuitas"
+    },
+    {
+      "kode": "4-101",
+      "nama": "Pendapatan Langganan",
+      "jenis": "pendapatan"
+    },
+    {
+      "kode": "5-101",
+      "nama": "Beban Royalti",
+      "jenis": "beban"
+    },
+    {
+      "kode": "5-102",
+      "nama": "Beban Gaji",
+      "jenis": "beban"
+    },
+    {
+      "kode": "5-103",
+      "nama": "Beban CDN/Cloud",
+      "jenis": "beban"
+    }
+  ],
+  "saldo_awal": {
+    "tanggal": "2026-12-01",
+    "debit": {
+      "1-101": 2000000000
+    },
+    "kredit": {
+      "3-101": 2000000000
+    }
+  },
+  "pola_jurnal": {
+    "invoice_dibuat": [
+      "D 1-201 Piutang Usaha",
+      "K 4-101 Pendapatan Langganan"
+    ],
+    "invoice_lunas": [
+      "D 1-101 Kas",
+      "K 1-201 Piutang Usaha"
+    ],
+    "royalti_diterima": [
+      "D 5-101 Beban Royalti",
+      "K 2-101 Utang Royalti"
+    ],
+    "royalti_dibayar": [
+      "D 2-101 Utang Royalti",
+      "K 1-101 Kas"
+    ],
+    "penggajian_diterima": [
+      "D 5-102 Beban Gaji",
+      "K 2-102 Utang Gaji"
+    ],
+    "penggajian_dibayar": [
+      "D 2-102 Utang Gaji",
+      "K 1-101 Kas"
+    ],
+    "tagihan_vendor_diterima": [
+      "D 5-103 Beban CDN/Cloud",
+      "K 2-103 Utang Vendor"
+    ],
+    "tagihan_vendor_dibayar": [
+      "D 2-103 Utang Vendor",
+      "K 1-101 Kas"
+    ]
+  },
+  "tagihan_vendor_contoh": {
+    "vendor": "CDN Simulasi",
+    "periode": "2026-12",
+    "jumlah": 45000000
+  }
+}

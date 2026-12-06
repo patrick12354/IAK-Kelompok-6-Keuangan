@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, ring, status_badge, empty %}
+{% block title %}Ringkasan{% endblock %}
+{% block crumb %}<p class="crumb">Selamat datang kembali, Tim Keuangan</p>{% endblock %}
+{% block content %}
+{% set selisih_kas = r.kas - saldo_awal %}
+
+<div class="dash">
+  <div class="dash-col">
+    {# ---------- KPI ---------- #}
+    <div class="grid g4">
+      <div class="card kpi">
+        <div class="kpi-top"><span class="kpi-label">Saldo kas</span>
+          <span class="delta {{ 'up' if selisih_kas > 0 else 'down' if selisih_kas < 0 else 'flat' }}">{{ '+' if selisih_kas > 0 }}{{ selisih_kas|rp_singkat|replace('Rp', '') }}</span></div>
+        <div class="kpi-row"><span class="kpi-value">{{ r.kas|rp_singkat }}</span></div>
+        <span class="kpi-note">{{ r.kas|rp }} · awal {{ saldo_awal|rp_singkat }}</span>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span class="kpi-label">Piutang</span>
+          {% if r.invoice_lewat %}<span class="delta down">{{ r.invoice_lewat }} telat</span>
+          {% elif r.invoice_belum %}<span class="delta warn">{{ r.invoice_belum }} terbuka</span>
+          {% else %}<span class="delta up">{{ icon('check', 'i-xs') }}Lunas</span>{% endif %}</div>
+        <div class="kpi-row"><span class="kpi-value">{{ r.piutang|rp_singkat }}</span></div>
+        <span class="kpi-note">{{ r.piutang|rp }} dari CRM</span>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span class="kpi-label">Utang</span>
+          {% if r.utang_menunggu %}<span class="delta warn">{{ r.utang_menunggu }} menunggu</span>{% else %}<span class="delta up">{{ icon('check', 'i-xs') }}Beres</span>{% endif %}</div>
+        <div class="kpi-row"><span class="kpi-value">{{ r.utang|rp_singkat }}</span></div>
+        <span class="kpi-note">Royalti, gaji, vendor</span>
+      </div>
+      <div class="card kpi">
+        <div class="kpi-top"><span class="kpi-label">Laba rugi</span>
+          <span class="delta {{ 'down' if r.laba_rugi < 0 else 'up' if r.laba_rugi > 0 else 'flat' }}">{{ 'Rugi' if r.laba_rugi < 0 else 'Laba' if r.laba_rugi > 0 else 'Impas' }}</span></div>
+        <div class="kpi-row"><span class="kpi-value {{ 'neg' if r.laba_rugi < 0 }}">{{ r.laba_rugi|rp_singkat }}</span></div>
+        <span class="kpi-note">{{ r.periode|periode_nama }} · basis akrual</span>
+      </div>
+    </div>
+
+    {# ---------- grafik titik aktivitas ---------- #}
+    <div class="card">
+      <div class="card-h">
+        <h2>Aktivitas transaksi</h2><span class="spacer"></span>
+        <span class="pill-chip" style="height:34px">{{ r.periode|periode_nama }}</span>
+        <a class="icon-btn" style="width:34px;height:34px" href="{{ url_for('ui.jurnal') }}" title="Lihat semua jurnal" aria-label="Lihat semua jurnal">{{ icon('book', 'i-sm') }}</a>
+      </div>
+      <div class="chart-wrap">
+        <div class="legend">
+          <div class="legend-item"><i style="background:var(--mint)"></i>Jurnal tercatat</div>
+          <div class="legend-item"><i style="background:var(--green)"></i>Hari ini</div>
+          <div class="insight">{{ icon('bulb', 'i-sm') }}
+            <span>
+            {% if r.invoice_lewat %}{{ r.invoice_lewat }} invoice lewat jatuh tempo. Langganannya sudah diminta ditangguhkan di CRM sampai dibayar.
+            {% elif JUMLAH_GAGAL %}{{ JUMLAH_GAGAL }} panggilan ke sistem lain gagal. Transaksi tetap tersimpan, tinggal kirim ulang dari Log API.
+            {% elif r.utang_menunggu %}{{ r.utang_menunggu }} utang sebesar {{ r.utang|rp }} menunggu dibayar.
+            {% elif r.invoice_belum %}{{ r.invoice_belum }} invoice sebesar {{ r.piutang|rp }} belum dilunasi pelanggan.
+            {% else %}Semua tagihan dan utang sudah beres. Neraca saldo {{ 'seimbang' if r.neraca_seimbang else 'TIDAK seimbang' }}.{% endif %}
+            </span>
+          </div>
+          <a class="btn btn-grad" href="{{ url_for('ui.halaman_laporan') }}" style="margin-top:14px">Buka laporan</a>
+        </div>
+        {% set cap = 12 %}
+        {% set skala = [maks_hari, cap]|min %}
+        <div class="dots">
+          <div class="dots-y"><span>{{ skala }}</span><span>{{ (skala / 2)|round(0, 'ceil')|int }}</span><span>0</span></div>
+          <div class="dots-plot">
+            <div class="dots-cols" role="img" aria-label="Jumlah jurnal per hari selama {{ r.periode|periode_nama }}">
+              {% for h in hari %}
+                {% set n = [h.n, cap]|min %}
+                <div class="dcol {{ 'hari-ini' if h.tanggal == HARI_INI }} {{ 'nol' if not h.n }}" tabindex="0">
+                  {% for _ in range([n, 1]|max) %}<i></i>{% endfor %}
+                  <span class="tip">{{ h.tanggal|tgl }} · {{ h.n }} jurnal{% if h.total %} · {{ h.total|rp_singkat }}{% endif %}</span>
+                </div>
+              {% endfor %}
+            </div>
+            <div class="dots-x" aria-hidden="true">
+              {% for h in hari %}
+                <span style="flex:1;text-align:center">{% if h.tanggal == HARI_INI %}<span class="now">{{ h.tanggal|tgl|replace(' ' ~ h.tanggal[:4], '') }}</span>{% elif h.hari in [1, 8, 15, 22, 29] and (h.hari - (HARI_INI[8:]|int))|abs > 2 %}{{ h.hari }}{% endif %}</span>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    {# ---------- kelola transaksi ---------- #}
+    <div class="card">
+      <div class="card-h"><h2>Kelola transaksi</h2><span class="spacer"></span>
+        <a class="link" href="{{ url_for('ui.daftar_invoice') }}">Semua invoice</a></div>
+      <nav class="ptabs" aria-label="Filter transaksi">
+        {% for k, n in [('perlu','Perlu dibayar'),('masuk','Invoice'),('keluar','Utang'),('selesai','Selesai')] %}
+          <a class="ptab {{ 'aktif' if tab == k }}" href="?tab={{ k }}">{{ n }}{% if hitung[k] %}<span class="n">{{ hitung[k] }}</span>{% endif %}</a>
+        {% endfor %}
+      </nav>
+      <div class="table-wrap">
+        {% if dok %}
+        <table class="t hover">
+          <thead><tr><th>Pihak</th><th>Dokumen</th><th class="num">Jumlah</th><th>Status</th></tr></thead>
+          <tbody>
+          {% for d in dok %}
+            <tr>
+              <td><div class="who"><span class="avatar">{{ d.pihak|inisial }}<span class="av-src {{ d.asal }}">{{ d.asal[0]|upper }}</span></span>
+                <span><b>{{ d.pihak }}</b><span>{{ d.sub }}</span></span></div></td>
+              <td class="task"><b>{{ d.jenis }}</b><span><a class="id" style="display:inline" href="{{ d.href }}">{{ d.id }}</a> · {{ d.tanggal|tgl|replace(' ' ~ d.tanggal[:4], '') }}</span></td>
+              <td class="num"><b>{{ d.jumlah|rp }}</b><div class="xs {{ 'pos' if d.masuk else 'muted' }}">{{ 'piutang' if d.masuk else 'utang' }}</div></td>
+              <td>{{ status_badge(d.status) }}</td>
+            </tr>
+          {% endfor %}
+          </tbody>
+        </table>
+        {% else %}
+          {{ empty('Tidak ada transaksi di sini', 'Transaksi muncul setelah CRM, SCM, atau HRM mengirim data ke Keuangan.', 'receipt') }}
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <div class="dash-col">
+    {# ---------- tugas prioritas ---------- #}
+    <div class="card">
+      <div class="card-h"><h2>Tugas prioritas</h2><span class="spacer"></span><a class="link" href="{{ url_for('ui.log') }}">Log API</a></div>
+      <div class="plist">
+        {% set ns = namespace(aktif=false) %}
+        {% for p in prioritas %}
+          {% set belum = p.total and p.selesai < p.total %}
+          <a class="pitem {{ 'aktif' if belum and not ns.aktif }}" href="{{ p.href }}">
+            {% if belum and not ns.aktif %}{% set ns.aktif = true %}{% endif %}
+            <span class="ring">{{ ring(p.selesai, p.total) }}</span>
+            <span class="pitem-main">
+              <span class="pitem-top"><b>{{ p.judul }}</b>
+                {% if p.tanggal %}<span class="meta">{{ icon('calendar', 'i-xs') }}{{ p.tanggal|tgl|replace(' ' ~ p.tanggal[:4], '') }}</span>{% endif %}
+                <span class="meta">{{ p.selesai }}/{{ p.total }} {{ p.satuan }}</span></span>
+              <span class="pitem-sub">{{ p.ket }}</span>
+            </span>
+            {{ icon('chevron', 'i-sm') }}
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+
+    {# ---------- aksi cepat ---------- #}
+    <div class="assist">
+      <div class="assist-hi">Halo, Tim Keuangan 👋</div>
+      <h2>Mau kerjakan apa?</h2>
+      <div class="tiles">
+        <button class="tile" data-aksi="jatuh-tempo" title="Tandai invoice yang lewat jatuh tempo per hari ini"><span class="ti ti-amber">{{ icon('clock', 'i-sm') }}</span>Cek jatuh tempo</button>
+        <a class="tile" href="{{ url_for('ui.daftar_invoice', status='belum_bayar') }}"><span class="ti ti-green">{{ icon('wallet', 'i-sm') }}</span>Bayar tagihan</a>
+        <a class="tile" href="{{ url_for('ui.log') }}"><span class="ti ti-red">{{ icon('send', 'i-sm') }}</span>Kirim ulang{% if JUMLAH_GAGAL %} ({{ JUMLAH_GAGAL }}){% endif %}</a>
+        <a class="tile" href="{{ url_for('ui.halaman_laporan') }}"><span class="ti ti-blue">{{ icon('chart', 'i-sm') }}</span>Laporan keuangan</a>
+      </div>
+      <form class="search" action="{{ url_for('ui.cari') }}" method="get" role="search">
+        <label class="sr-only" for="cari">Cari invoice, utang, atau jurnal</label>
+        <input id="cari" name="q" placeholder="Cari INV-2026-0001, Nada Records…" autocomplete="off">
+        <button aria-label="Cari">{{ icon('search', 'i-sm') }}</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

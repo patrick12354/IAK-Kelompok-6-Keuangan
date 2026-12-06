@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon %}
+{% block title %}{{ kode }}{% endblock %}
+{% block content %}
+<div class="card"><div class="empty" style="padding:64px 20px">
+  <div class="empty-ic">{{ icon('search') }}</div>
+  <b>{{ pesan }}</b>
+  <a class="btn btn-primary" style="margin-top:16px" href="{{ url_for('ui.ringkasan') }}">Kembali ke ringkasan</a>
+</div></div>
+{% endblock %}

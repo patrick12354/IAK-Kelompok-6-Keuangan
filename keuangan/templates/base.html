@@ -1,0 +1,92 @@
+{% from "_macros.html" import icon, logo %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Keuangan{% endblock %} · Spotify Keuangan</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='12' fill='%231DB954'/><g fill='none' stroke='%23121212' stroke-linecap='round'><path d='M6.2 9.2c3.8-1.2 8.3-.9 11.6 1.1' stroke-width='1.9'/><path d='M6.9 12.5c3.1-.9 6.8-.6 9.4 1' stroke-width='1.65'/><path d='M7.5 15.6c2.5-.7 5.3-.4 7.4.8' stroke-width='1.4'/></g></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="{{ url_for('ui.static', filename='style.css') }}">
+</head>
+<body>
+{% set utang_jenis = u.jenis if u is defined else (jenis if jenis is defined else None) %}
+<div class="frame">
+  <aside class="side">
+    <a class="brand" href="{{ url_for('ui.ringkasan') }}">
+      {{ logo() }}
+      <span><span class="brand-name">Keuangan</span><br><span class="brand-sub">Spotify · Kelompok UAS 6</span></span>
+    </a>
+
+    <div class="systems" aria-label="Koneksi ke sistem lain">
+      <div class="systems-top"><span>Sistem terhubung</span><a class="xs muted" href="{{ url_for('ui.log') }}" style="text-decoration:none">Log →</a></div>
+      <div style="display:flex;align-items:center">
+        <div class="stack">
+          {% for m, n in [('crm','CRM'),('scm','SCM'),('hrm','HRM')] %}
+            <a class="sys sys-{{ m }}" href="{{ url_for('ui.log', mitra=m) }}" data-koneksi="{{ m }}" title="Mengecek {{ n }}…">{{ n }}<span class="dot"></span></a>
+          {% endfor %}
+        </div>
+        <span class="systems-note" data-koneksi-ringkas>Mengecek…</span>
+      </div>
+    </div>
+
+    {% macro nav(href, label, ikon, aktif, count=0) %}
+      <a href="{{ href }}" class="{{ 'aktif' if aktif }}" {{ 'aria-current=page' if aktif }}>{{ icon(ikon) }}<span>{{ label }}</span>{% if count %}<span class="count">{{ count }}</span>{% endif %}</a>
+    {% endmacro %}
+    <nav class="nav">
+      {{ nav(url_for('ui.ringkasan'), 'Ringkasan', 'home', path == '/ui/') }}
+      <div class="nav-label">Transaksi</div>
+      {{ nav(url_for('ui.daftar_invoice'), 'Invoice', 'receipt', path.startswith('/ui/invoice')) }}
+      {{ nav(url_for('ui.daftar_utang', jenis='royalti'), 'Utang Royalti', 'music', utang_jenis == 'royalti') }}
+      {{ nav(url_for('ui.daftar_utang', jenis='gaji'), 'Utang Gaji', 'users', utang_jenis == 'gaji') }}
+      {{ nav(url_for('ui.daftar_utang', jenis='vendor'), 'Utang Vendor', 'server', utang_jenis == 'vendor') }}
+      <div class="nav-label">Pembukuan</div>
+      {{ nav(url_for('ui.jurnal'), 'Jurnal', 'book', path == '/ui/jurnal') }}
+      {{ nav(url_for('ui.buku_besar'), 'Buku Besar', 'layers', path == '/ui/buku-besar') }}
+      {{ nav(url_for('ui.halaman_laporan'), 'Laporan', 'chart', path == '/ui/laporan') }}
+      <div class="nav-label">Integrasi</div>
+      {{ nav(url_for('ui.log'), 'Log API', 'activity', path == '/ui/log', JUMLAH_GAGAL) }}
+      {{ nav(url_for('ui.api_docs'), 'Dokumentasi API', 'code', path == '/ui/api-docs') }}
+    </nav>
+
+    <div class="me">
+      <span class="avatar">K6<span class="dot ok"></span></span>
+      <span><b>Staf Keuangan</b><span>Data simulasi · FP UAS IAK</span></span>
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div class="top-title">
+        {% block crumb %}{% endblock %}
+        <h1>{% block heading %}{{ self.title() }}{% endblock %}</h1>
+      </div>
+      <span class="pill-chip">{{ icon('calendar', 'i-sm') }}{{ PERIODE|periode_nama }}</span>
+      <a class="icon-btn" href="{{ url_for('ui.api_docs') }}" title="Dokumentasi API" aria-label="Dokumentasi API">{{ icon('code') }}</a>
+      <a class="icon-btn" href="{{ url_for('ui.log') }}" title="{{ JUMLAH_GAGAL ~ ' panggilan gagal' if JUMLAH_GAGAL else 'Tidak ada panggilan gagal' }}" aria-label="Notifikasi panggilan gagal">{{ icon('bell') }}{% if JUMLAH_GAGAL %}<span class="badge-dot"></span>{% endif %}</a>
+      <button class="btn btn-ghost-danger" data-aksi="reset">{{ icon('refresh', 'i-sm') }}Reset data demo</button>
+    </header>
+    <main class="content">
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+<div class="toasts" aria-live="polite"></div>
+<dialog class="modal" id="konfirmasi">
+  <form method="dialog">
+    <div class="modal-b"><div class="m-ic">{{ icon('wallet') }}</div><h3></h3><p></p></div>
+    <div class="modal-f">
+      <button class="btn" value="batal">Batal</button>
+      <button class="btn btn-primary" value="ya" data-ya autofocus>Lanjutkan</button>
+    </div>
+  </form>
+</dialog>
+<template id="ikon-toast-ok">{{ icon('check', 'i-sm') }}</template>
+<template id="ikon-toast-warn">{{ icon('alert', 'i-sm') }}</template>
+<template id="ikon-toast-bad">{{ icon('alert', 'i-sm') }}</template>
+<script src="{{ url_for('ui.static', filename='app.js') }}"></script>
+</body>
+</html>

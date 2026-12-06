@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, sc, mitra_tag, sys_avatar, antrean_table, empty, status_badge %}
+{% block title %}Log API{% endblock %}
+{% block crumb %}<p class="crumb">Integrasi · setiap panggilan masuk dan keluar dicatat otomatis</p>{% endblock %}
+{% set NAMA = {'crm':'CRM','scm':'SCM','hrm':'HRM','demo':'Demo','keuangan':'Keuangan'} %}
+{% block content %}
+<div class="inbox">
+  {# ---------- percakapan (detail panggilan terpilih) ---------- #}
+  <div class="card">
+    {% if pilih %}
+      {% set m = NAMA.get(pilih.mitra, pilih.mitra or '?') %}
+      {% set masuk = pilih.arah == 'masuk' %}
+      {% set gagal_terkait = antre|selectattr('path', 'equalto', pilih.path)|selectattr('tujuan', 'equalto', pilih.mitra)|selectattr('status', 'equalto', 'gagal')|first %}
+      <div class="thread-h">
+        <span class="sys sys-{{ pilih.mitra or '' }}" style="position:relative">{{ (pilih.mitra or '?')[:3]|upper }}</span>
+        <div style="min-width:0;flex:1">
+          <b>{{ m ~ ' → Keuangan' if masuk else 'Keuangan → ' ~ m }}</b>
+          <div class="small muted"><code>{{ pilih.metode }} {{ pilih.path }}</code> · {{ pilih.waktu }}</div>
+        </div>
+        {{ sc(pilih.status_code) }}<span class="small muted">{{ pilih.durasi_ms }} ms</span>
+      </div>
+      <div class="thread-b">
+        <span class="msg-time {{ '' if masuk else 'r' }}">{{ pilih.waktu[11:] }} · request</span>
+        <div class="bubble {{ 'l' if masuk else 'r' }}">
+          <div class="who-line">{{ (m if masuk else 'Keuangan') }} mengirim <code>{{ pilih.metode }}</code></div>
+          <pre class="json">{{ pilih.req_body|json_rapi or '(tanpa body)' }}</pre>
+        </div>
+        <span class="msg-time {{ 'r' if masuk else '' }}">{{ pilih.waktu[11:] }} · response {{ pilih.status_code or 'tidak ada' }}</span>
+        <div class="bubble {{ 'r' if masuk else 'l' }}">
+          <div class="who-line">{{ ('Keuangan' if masuk else m) }} membalas {{ sc(pilih.status_code) }}</div>
+          <pre class="json">{{ pilih.resp_body|json_rapi or '(kosong)' }}</pre>
+        </div>
+
+        {% if gagal_terkait %}
+          <div class="smart">
+            <div style="flex:1">
+              <div class="smart-t">{{ icon('alert', 'i-sm') }}Panggilan ini masih gagal</div>
+              <p>{{ gagal_terkait.error_terakhir }}. Transaksi di Keuangan tetap tersimpan; kirim ulang setelah {{ m }} hidup lagi. Sudah dicoba {{ gagal_terkait.percobaan }}×.</p>
+            </div>
+            <button class="round-send" data-aksi="kirim-ulang" data-id="{{ gagal_terkait.id }}" title="Kirim ulang" aria-label="Kirim ulang">{{ icon('send', 'i-sm') }}</button>
+          </div>
+        {% elif pilih.status_code and pilih.status_code < 300 %}
+          <div class="smart ok">
+            <div><div class="smart-t">{{ icon('check-circle', 'i-sm') }}Berhasil</div>
+              <p>{{ 'Keuangan menerima dan memproses panggilan dari ' ~ m ~ '.' if masuk else m ~ ' menerima panggilan dari Keuangan.' }}</p></div>
+          </div>
+        {% else %}
+          <div class="smart">
+            <div><div class="smart-t">{{ icon('alert', 'i-sm') }}{{ 'Ditolak' if pilih.status_code else 'Tidak ada jawaban' }}</div>
+              <p>{% if masuk %}Keuangan menolak panggilan ini. Isi pesan error di atas menyebut field atau token yang salah.{% else %}{{ m }} tidak menjawab atau menolak panggilan ini. Cek alamat dan secret di konfigurasi.{% endif %}</p></div>
+          </div>
+        {% endif %}
+      </div>
+      <div class="thread-f">Body dipotong 2.000 karakter. Secret dan token tidak pernah disimpan di log.</div>
+    {% else %}
+      {{ empty('Belum ada panggilan', 'Log terisi otomatis saat sistem lain memanggil Keuangan atau sebaliknya.', 'activity') }}
+    {% endif %}
+  </div>
+
+  {# ---------- daftar panggilan ---------- #}
+  <div class="card">
+    <div class="card-h"><h2>Semua panggilan</h2><span class="spacer"></span>
+      <label class="switch"><input type="checkbox" id="live" checked>Langsung</label></div>
+    <nav class="ptabs" aria-label="Filter mitra">
+      {% for k, n in [('', 'Semua'), ('crm', 'CRM'), ('scm', 'SCM'), ('hrm', 'HRM')] %}
+        <a class="ptab {{ 'aktif' if filt == k }}" href="?mitra={{ k }}">{{ n }}</a>
+      {% endfor %}
+    </nav>
+    <div class="mlist" data-log-live data-terakhir="{{ log[0].id if log else 0 }}">
+      {% for l in log %}
+        <a class="mitem {{ 'aktif' if pilih and l.id == pilih.id }}" href="?id={{ l.id }}{{ '&mitra=' ~ filt if filt }}">
+          <span class="sys sys-{{ l.mitra or '' }}">{{ (l.mitra or '?')[:3]|upper }}
+            <span class="dir" style="color:{{ 'var(--crm)' if l.arah == 'masuk' else 'var(--amber)' }}">{{ icon('in' if l.arah == 'masuk' else 'out') }}</span></span>
+          <span class="mitem-main">
+            <span class="mitem-top"><b>{{ NAMA.get(l.mitra, l.mitra or '?') ~ ' → Keuangan' if l.arah == 'masuk' else 'Keuangan → ' ~ NAMA.get(l.mitra, l.mitra or '?') }}</b><span>{{ l.waktu|waktu_lalu }}</span></span>
+            <span class="mitem-sub"><code>{{ l.metode }} {{ l.path }}</code>{{ sc(l.status_code) }}</span>
+          </span>
+        </a>
+      {% else %}
+        <div class="empty small">Belum ada panggilan.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<div class="card section">
+  <div class="card-h"><h2>Antrean panggilan keluar</h2><span class="spacer"></span><span class="small muted"><code>PUT .../status</code> idempoten, jadi aman dikirim ulang.</span></div>
+  {% if antre %}{{ antrean_table(antre) }}{% else %}{{ empty('Tidak ada panggilan gagal', 'Panggilan balik yang gagal akan muncul di sini dengan tombol Kirim ulang.', 'check-circle') }}{% endif %}
+</div>
+
+<div class="card section">
+  <div class="card-h"><h2>Konfigurasi mitra</h2><span class="spacer"></span><span class="small muted">dari <code>{{ config_file.split('/')[-1] }}</code></span></div>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th>Sistem</th><th>Alamat server</th><th>Status</th></tr></thead>
+      <tbody>
+      {% for m, url in mitra.items() %}
+        <tr><td>{{ mitra_tag(m) }}</td><td><code>{{ url or '(belum diisi)' }}</code></td>
+          <td><span class="small" data-koneksi="{{ m }}"><span class="dot"></span></span></td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

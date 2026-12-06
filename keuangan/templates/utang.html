@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, empty %}
+{% block title %}{{ info.judul }}{% endblock %}
+{% set endpoint = {'royalti': 'POST /v1/royalti', 'gaji': 'POST /v1/penggajian', 'vendor': 'POST /v1/tagihan-vendor'}[jenis] %}
+{% set tujuan = {'royalti': 'SCM', 'gaji': 'HRM', 'vendor': ''}[jenis] %}
+{% set asal = {'royalti': 'scm', 'gaji': 'hrm', 'vendor': 'scm'}[jenis] %}
+{% block crumb %}<p class="crumb">Transaksi · dari {{ info.asal }} lewat <code>{{ endpoint }}</code></p>{% endblock %}
+{% block content %}
+{% set dibayar = utang|selectattr('status', 'equalto', 'dibayar')|list|length %}
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Belum dibayar</span><span class="delta {{ 'warn' if total else 'up' }}">{{ utang|length - dibayar }} dokumen</span></div>
+    <div class="kpi-row"><span class="kpi-value">{{ total|rp }}</span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Total diterima</span><span class="delta flat">{{ utang|length }} dokumen</span></div>
+    <div class="kpi-row"><span class="kpi-value">{{ utang|sum(attribute='jumlah')|rp }}</span></div>
+  </div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Sudah dibayar</span><span class="delta up">{{ dibayar }}/{{ utang|length }}</span></div>
+    <div class="kpi-row" style="width:100%"><div class="bar" style="flex:1"><span style="width:{{ (dibayar / utang|length * 100) if utang else 0 }}%"></span></div></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-h"><h2>{{ info.judul }}</h2><span class="spacer"></span>
+    <nav class="ptabs bare" aria-label="Jenis utang">
+      {% for k, v in JENIS_UTANG.items() %}<a class="ptab {{ 'aktif' if k == jenis }}" href="{{ url_for('ui.daftar_utang', jenis=k) }}">{{ v.judul|replace('Utang ', '') }}</a>{% endfor %}
+    </nav>
+  </div>
+  <div class="table-wrap">
+    {% if utang %}
+    <table class="t hover">
+      <thead><tr><th>{{ info.pihak }}</th><th>ID ({{ info.asal }})</th><th>Periode</th><th>Diterima</th><th class="num">Jumlah</th><th>Status</th><th class="num">Aksi</th></tr></thead>
+      <tbody>
+      {% for u in utang %}
+        <tr>
+          <td><div class="who"><span class="avatar">{{ u.nama_pihak|inisial }}<span class="av-src {{ asal }}">{{ asal[0]|upper }}</span></span><span><b>{{ u.nama_pihak }}</b><span>{{ u.keterangan or u.pihak_id }}</span></span></div></td>
+          <td><a class="id" href="{{ url_for('ui.detail_utang', utang_id=u.utang_id) }}">{{ u.utang_id }}</a></td>
+          <td>{{ u.periode }}</td>
+          <td class="nowrap">{{ u.dibuat_pada|tgl }}</td>
+          <td class="num"><b>{{ u.jumlah|rp }}</b></td>
+          <td>{{ status_badge(u.status) }}</td>
+          <td class="num">
+            {% if u.status == 'menunggu_bayar' %}
+              {% if jenis == 'royalti' %}
+                <a class="btn btn-sm btn-primary" href="{{ url_for('ui.detail_utang', utang_id=u.utang_id) }}">Cek rekening &amp; bayar</a>
+              {% else %}
+                <button class="btn btn-sm btn-primary" data-aksi="bayar-utang" data-id="{{ u.utang_id }}" data-jumlah="{{ u.jumlah|rp }}" data-nama="{{ u.nama_pihak }}" data-tujuan="{{ tujuan }}">{{ info.tombol }}</button>
+              {% endif %}
+            {% else %}<span class="small muted">{{ u.dibayar_pada|tgl }}</span>{% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+      {{ empty('Belum ada ' ~ info.judul|lower, 'Data muncul setelah ' ~ info.asal ~ ' memanggil <code>' ~ endpoint ~ '</code>.', {'royalti':'music','gaji':'users','vendor':'server'}[jenis]) }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

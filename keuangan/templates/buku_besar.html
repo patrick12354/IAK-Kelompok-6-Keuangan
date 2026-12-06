@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, empty %}
+{% block title %}Buku Besar{% endblock %}
+{% block crumb %}<p class="crumb">Pembukuan · mutasi per akun dengan saldo berjalan</p>{% endblock %}
+{% block content %}
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card kpi"><div class="kpi-top"><span class="kpi-label">{{ bb.akun.kode }} {{ bb.akun.nama }}</span><span class="delta flat">{{ bb.akun.jenis }}</span></div>
+    <div class="kpi-row"><span class="kpi-value">{{ bb.saldo_akhir|rp }}</span></div><span class="kpi-note">Saldo akhir · normal {{ bb.akun.saldo_normal }}</span></div>
+  <div class="card kpi"><div class="kpi-top"><span class="kpi-label">Total debit</span></div><div class="kpi-row"><span class="kpi-value">{{ bb.total_debit|rp_singkat }}</span><span class="kpi-note">{{ bb.total_debit|rp }}</span></div></div>
+  <div class="card kpi"><div class="kpi-top"><span class="kpi-label">Total kredit</span></div><div class="kpi-row"><span class="kpi-value">{{ bb.total_kredit|rp_singkat }}</span><span class="kpi-note">{{ bb.total_kredit|rp }}</span></div></div>
+</div>
+
+<div class="card">
+  <div class="card-h"><h2>Buku besar</h2>
+    <form method="get" style="margin-left:6px">
+      <label class="sr-only" for="akun">Akun</label>
+      <select id="akun" name="akun" onchange="this.form.submit()">
+        {% for a in akun %}<option value="{{ a.kode }}" {{ 'selected' if a.kode == kode }}>{{ a.kode }} {{ a.nama }}</option>{% endfor %}
+      </select>
+    </form>
+    <span class="spacer"></span>
+    <nav class="ptabs bare"><a class="ptab" href="{{ url_for('ui.jurnal') }}">Jurnal</a><a class="ptab aktif" href="{{ url_for('ui.buku_besar') }}">Buku besar</a></nav>
+  </div>
+  <div class="table-wrap">
+    {% if bb.baris %}
+    <table class="t hover">
+      <thead><tr><th>Tanggal</th><th>Jurnal</th><th>Keterangan</th><th class="num">Debit</th><th class="num">Kredit</th><th class="num">Saldo</th></tr></thead>
+      <tbody>
+      {% for b in bb.baris %}
+        <tr>
+          <td class="nowrap">{{ b.tanggal|tgl }}</td>
+          <td><a class="id" href="{{ url_for('ui.jurnal') }}#{{ b.jurnal_id }}">{{ b.jurnal_id }}</a></td>
+          <td>{{ b.keterangan }}</td>
+          <td class="num">{{ b.debit|angka if b.debit else '' }}</td>
+          <td class="num">{{ b.kredit|angka if b.kredit else '' }}</td>
+          <td class="num"><b>{{ b.saldo|rp }}</b></td>
+        </tr>
+      {% endfor %}
+      <tr class="total"><td colspan="3">Total mutasi dan saldo akhir</td><td class="num">{{ bb.total_debit|angka }}</td><td class="num">{{ bb.total_kredit|angka }}</td><td class="num">{{ bb.saldo_akhir|rp }}</td></tr>
+      </tbody>
+    </table>
+    {% else %}
+      {{ empty('Belum ada mutasi di akun ini', 'Mutasi muncul setelah ada transaksi yang menyentuh akun ini.', 'layers') }}
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

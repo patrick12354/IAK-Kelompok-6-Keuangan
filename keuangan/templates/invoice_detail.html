@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, jurnal_list, antrean_list, empty %}
+{% block title %}{{ inv.invoice_id }}{% endblock %}
+{% block crumb %}<p class="crumb"><a href="{{ url_for('ui.daftar_invoice') }}">Invoice</a> / {{ inv.invoice_id }}</p>{% endblock %}
+{% block content %}
+{% if inv.status == 'lewat_jatuh_tempo' %}
+  <div class="alert alert-bad" style="margin-bottom:16px">{{ icon('alert', 'i-sm') }}<span>Invoice lewat jatuh tempo dan langganan <b>{{ inv.langganan_id }}</b> sudah diminta ditangguhkan. Setelah dibayar, Keuangan mengirim status <code>aktif</code> ke CRM.</span></div>
+{% endif %}
+
+<div class="dash">
+  <div class="dash-col">
+    <div class="card">
+      <div class="card-h">
+        <div class="who"><span class="avatar" style="width:44px;height:44px">{{ inv.nama_pelanggan|inisial }}<span class="av-src crm">C</span></span>
+          <span><b style="font-size:16px">{{ inv.nama_pelanggan }}</b><span>{{ inv.pelanggan_id }} · {{ inv.paket_id }} · periode {{ inv.periode }}</span></span></div>
+        <span class="spacer"></span>{{ status_badge(inv.status) }}
+      </div>
+      <div class="card-b">
+        <div class="hero-amount">{{ inv.jumlah|rp }}</div>
+        <p class="muted small" style="margin:2px 0 18px">Jatuh tempo {{ inv.jatuh_tempo|tgl }}{% if inv.dibayar_pada %} · dibayar {{ inv.dibayar_pada|tgl }}{% endif %}</p>
+        <dl class="kv">
+          <dt>Langganan</dt><dd><code>{{ inv.langganan_id }}</code></dd>
+          <dt>Ref dari CRM</dt><dd><code>{{ inv.ref }}</code></dd>
+          <dt>Dibuat</dt><dd>{{ inv.dibuat_pada|tgl }}</dd>
+          {% if pay %}<dt>No. pembayaran</dt><dd><code>{{ pay.pembayaran_id }}</code> · {{ pay.tanggal|tgl }}</dd>{% endif %}
+        </dl>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Jurnal terkait</h2></div>
+      <div class="card-b">{{ jurnal_list(jurnal) }}</div>
+    </div>
+  </div>
+
+  <div class="dash-col">
+    <div class="assist">
+      <div class="assist-hi">{{ 'Invoice ini sudah lunas' if inv.status == 'lunas' else 'Langkah berikutnya' }}</div>
+      <h2>{{ 'Selesai ✓' if inv.status == 'lunas' else 'Catat pembayaran' }}</h2>
+      {% if inv.status != 'lunas' %}
+        <button class="btn btn-grad" data-aksi="bayar-invoice" data-id="{{ inv.invoice_id }}" data-jumlah="{{ inv.jumlah|rp }}" data-nama="{{ inv.nama_pelanggan }}">Bayar {{ inv.jumlah|rp }} (simulasi)</button>
+        <p class="small muted" style="text-align:center;margin:12px 0 0">Setelah tersimpan, Keuangan memanggil <code>PUT /v1/langganan/{{ inv.langganan_id }}/status</code> di CRM.</p>
+      {% else %}
+        <p class="small muted" style="text-align:center;margin:0">Kas bertambah {{ inv.jumlah|rp }} dan CRM sudah diminta mengaktifkan langganan.</p>
+      {% endif %}
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>Panggilan ke CRM</h2></div>
+      {% if antre %}{{ antrean_list(antre) }}{% else %}<div class="card-b small muted">Belum ada panggilan gagal untuk langganan ini.</div>{% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

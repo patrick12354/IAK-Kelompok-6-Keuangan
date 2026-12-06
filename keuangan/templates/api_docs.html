@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+{% block title %}Dokumentasi API{% endblock %}
+{% macro ep(m, path, siapa, fungsi, status) %}
+  <tr>
+    <td><div class="ep"><span class="method m-{{ m }}">{{ m }}</span><code>{{ path }}</code></div></td>
+    <td>{{ siapa }}</td><td>{{ fungsi }}</td><td class="mono small">{{ status }}</td>
+  </tr>
+{% endmacro %}
+{% block crumb %}<p class="crumb">Integrasi · REST + JSON, field <code>snake_case</code>, rupiah bulat, error selalu <code>{"error": "pesan"}</code></p>{% endblock %}
+{% block content %}
+
+<div class="card">
+  <div class="card-h"><h2>Endpoint yang disediakan Keuangan</h2></div>
+  <div class="card-b flush table-wrap">
+    <table class="t hover">
+      <thead><tr><th>Endpoint</th><th>Pemanggil</th><th>Fungsi</th><th>Status</th></tr></thead>
+      <tbody>
+        {{ ep('POST', '/oauth/token', 'semua', 'Tukar client_id + client_secret dengan token Bearer 15 menit', '200 400 401') }}
+        {{ ep('GET', '/v1/health', 'semua', 'Cek server hidup, tanpa token', '200') }}
+        {{ ep('POST', '/v1/invoice', 'crm', 'Buat tagihan langganan', '201 400 401 409') }}
+        {{ ep('GET', '/v1/invoice/{id}', 'semua', 'Cek status tagihan', '200 401 404') }}
+        {{ ep('POST', '/v1/royalti', 'scm', 'Catat utang royalti satu pemasok satu periode', '201 400 401 409') }}
+        {{ ep('POST', '/v1/penggajian', 'hrm', 'Catat total gaji satu periode', '201 400 401 409') }}
+        {{ ep('POST', '/v1/tagihan-vendor', 'scm', 'Catat biaya CDN/cloud', '201 400 401 409') }}
+        {{ ep('GET', '/v1/laporan/laba-rugi?periode=', 'semua', 'Pendapatan, beban, laba rugi periode', '200 400 401') }}
+        {{ ep('GET', '/v1/laporan/umur-piutang?tanggal=', 'semua', 'Invoice belum lunas per kelompok umur', '200 400 401') }}
+        {{ ep('GET', '/v1/laporan/neraca-saldo?periode=', 'semua', 'Saldo tiap akun dan cek seimbang', '200 400 401') }}
+        {{ ep('GET', '/v1/laporan/neraca?periode=', 'semua', 'Aset, kewajiban, ekuitas', '200 400 401') }}
+        {{ ep('GET', '/v1/laporan/arus-kas?periode=', 'semua', 'Kas masuk dan keluar per sumber', '200 400 401') }}
+        {{ ep('POST', '/v1/demo/reset', 'demo', 'Hapus transaksi, muat ulang data awal', '200 401') }}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card section">
+  <div class="card-h"><h2>Endpoint sistem lain yang dipanggil Keuangan</h2></div>
+  <div class="card-b flush table-wrap">
+    <table class="t hover">
+      <thead><tr><th>Endpoint</th><th>Sistem</th><th>Kapan</th><th></th></tr></thead>
+      <tbody>
+        {{ ep('PUT', '/v1/langganan/{id}/status', 'CRM', 'Setelah invoice lunas (aktif) atau lewat jatuh tempo (ditangguhkan)', '') }}
+        {{ ep('GET', '/v1/pemasok/{id}', 'SCM', 'Sebelum royalti dibayar, ambil bank dan nomor rekening', '') }}
+        {{ ep('PUT', '/v1/royalti/{id}/status', 'SCM', 'Setelah royalti dibayar (dibayar)', '') }}
+        {{ ep('PUT', '/v1/penggajian/{id}/status', 'HRM', 'Setelah gaji dibayar (dibayar)', '') }}
+        {{ ep('GET', '/v1/health', 'Semua', 'Berkala, untuk indikator koneksi', '') }}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="grid g2 section">
+  <div class="card">
+    <div class="card-h"><h2>Contoh: CRM membuat invoice</h2></div>
+    <div class="card-b">
+<pre class="code">POST /oauth/token
+{ "client_id": "crm", "client_secret": "..." }
+-> 200 { "access_token": "...", "token_type": "Bearer", "expires_in": 900 }
+
+POST /v1/invoice        Authorization: Bearer &lt;token&gt;
+{ "ref": "SUB-0031-2026-12", "langganan_id": "SUB-0031",
+  "pelanggan_id": "CUST-0031", "nama_pelanggan": "Rina Ayu",
+  "paket_id": "PLAN-FAM", "periode": "2026-12",
+  "jumlah": 86990, "jatuh_tempo": "2026-12-07" }
+-> 201 { "invoice_id": "INV-2026-0001", "status": "belum_bayar" }
+
+kiriman yang sama diulang:
+-> 409 { "error": "ref SUB-0031-2026-12 dari crm sudah tercatat",
+         "invoice_id": "INV-2026-0001" }</pre>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-h"><h2>Contoh: SCM dan HRM</h2></div>
+    <div class="card-b">
+<pre class="code">POST /v1/royalti                       (client scm)
+{ "ref": "ROY-2026-12-LBL-001", "periode": "2026-12",
+  "pemasok_id": "LBL-001", "nama_pemasok": "Nada Records",
+  "jumlah": 913800,
+  "rincian": [ { "konten_id": "TRK-0001", "jumlah_putar": 15230,
+                 "tarif": 60, "subtotal": 913800 } ] }
+-> 201 { "utang_id": "ROY-2026-12-LBL-001", "status": "menunggu_bayar" }
+
+POST /v1/penggajian                    (client hrm)
+{ "ref": "GAJI-2026-12", "periode": "2026-12",
+  "jumlah_karyawan": 22, "jumlah": 312180000,
+  "rincian_divisi": [ { "divisi": "ENG", "jumlah": 108900000 }, ... ] }
+-> 201 { "utang_id": "GAJI-2026-12", "status": "menunggu_bayar" }
+
+POST /v1/tagihan-vendor                (client scm)
+{ "ref": "CDN-2026-12", "vendor": "CDN Simulasi",
+  "periode": "2026-12", "jumlah": 45000000 }</pre>
+    </div>
+  </div>
+</div>
+
+<div class="card section">
+  <div class="card-h"><h2>Aturan validasi</h2></div>
+  <div class="card-b">
+    <ul style="margin:0;padding-left:18px">
+      <li>Semua field wajib harus ada; <code>jumlah</code> bilangan bulat positif; <code>periode</code> <code>YYYY-MM</code>; tanggal <code>YYYY-MM-DD</code>. Pesan error menyebut field yang salah.</li>
+      <li>Royalti: setiap rincian <code>subtotal = jumlah_putar × tarif</code>, dan total subtotal harus sama dengan <code>jumlah</code>. Penggajian: total <code>rincian_divisi</code> harus sama dengan <code>jumlah</code>.</li>
+      <li>Pasangan (pengirim, <code>ref</code>) yang sama ditolak <code>409</code>. Untuk utang, ID utang = <code>ref</code> pengirim.</li>
+      <li>Endpoint POST hanya menerima client pemiliknya (invoice: crm; royalti dan tagihan vendor: scm; penggajian: hrm; reset: demo).</li>
+    </ul>
+  </div>
+</div>
+{% endblock %}

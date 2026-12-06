@@ -1,0 +1,20 @@
+{
+  "_catatan": "Salin file ini menjadi config.json lalu ganti semua secret. config.json tidak ikut di-push (ada di .gitignore).",
+  "periode_demo": "2026-12",
+  "client_id_sendiri": "keuangan",
+
+  "klien_masuk": {
+    "_catatan": "Secret yang KITA buat untuk kelompok lain saat memanggil server Keuangan. Bagikan secara pribadi.",
+    "crm": "dev-secret-crm",
+    "scm": "dev-secret-scm",
+    "hrm": "dev-secret-hrm",
+    "demo": "dev-secret-demo"
+  },
+
+  "mitra": {
+    "_catatan": "Alamat server kelompok lain + secret yang MEREKA berikan untuk client_id 'keuangan'.",
+    "crm": { "base_url": "http://127.0.0.1:5101", "client_secret": "dev-secret-keuangan" },
+    "scm": { "base_url": "http://127.0.0.1:5102", "client_secret": "dev-secret-keuangan" },
+    "hrm": { "base_url": "http://127.0.0.1:5103", "client_secret": "dev-secret-keuangan" }
+  }
+}

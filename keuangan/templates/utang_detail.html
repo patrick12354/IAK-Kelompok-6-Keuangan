@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, status_badge, jurnal_list, antrean_list, empty %}
+{% block title %}{{ u.utang_id }}{% endblock %}
+{% set tujuan = {'royalti': 'SCM', 'gaji': 'HRM', 'vendor': ''}[u.jenis] %}
+{% set asal = {'royalti': 'scm', 'gaji': 'hrm', 'vendor': 'scm'}[u.jenis] %}
+{% set callback = {'royalti': 'PUT /v1/royalti/' ~ u.utang_id ~ '/status', 'gaji': 'PUT /v1/penggajian/' ~ u.utang_id ~ '/status', 'vendor': ''}[u.jenis] %}
+{% block crumb %}<p class="crumb"><a href="{{ url_for('ui.daftar_utang', jenis=u.jenis) }}">{{ info.judul }}</a> / {{ u.utang_id }}</p>{% endblock %}
+{% block content %}
+<div class="dash">
+  <div class="dash-col">
+    <div class="card">
+      <div class="card-h">
+        <div class="who"><span class="avatar" style="width:44px;height:44px">{{ u.nama_pihak|inisial }}<span class="av-src {{ asal }}">{{ asal[0]|upper }}</span></span>
+          <span><b style="font-size:16px">{{ u.nama_pihak }}</b><span>{{ u.pihak_id if u.jenis == 'royalti' else info.judul }} · periode {{ u.periode }} · dari {{ info.asal }}</span></span></div>
+        <span class="spacer"></span>{{ status_badge(u.status) }}
+      </div>
+      <div class="card-b">
+        <div class="hero-amount">{{ u.jumlah|rp }}</div>
+        <p class="muted small" style="margin:2px 0 18px">Diterima {{ u.dibuat_pada|tgl }}{% if u.dibayar_pada %} · dibayar {{ u.dibayar_pada|tgl }}{% endif %}</p>
+        <dl class="kv">
+          <dt>Keterangan</dt><dd>{{ u.keterangan or '-' }}</dd>
+          <dt>Ref pengirim</dt><dd><code>{{ u.ref }}</code></dd>
+          {% if pay %}
+            <dt>No. pembayaran</dt><dd><code>{{ pay.pembayaran_id }}</code> · {{ pay.tanggal|tgl }}</dd>
+            {% if pay.rekening_tujuan %}<dt>Rekening tujuan</dt><dd>{{ pay.rekening_tujuan }}</dd>{% endif %}
+          {% endif %}
+        </dl>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>{{ 'Rincian per lagu' if u.jenis == 'royalti' else 'Rincian per divisi' if u.jenis == 'gaji' else 'Rincian' }}</h2></div>
+      <div class="table-wrap">
+        {% if rincian %}
+        {% set maks = rincian|map(attribute='subtotal')|max %}
+        <table class="t">
+          {% if u.jenis == 'royalti' %}
+            <thead><tr><th>Lagu</th><th class="num">Jumlah putar</th><th class="num">Tarif</th><th class="num">Subtotal</th></tr></thead>
+            <tbody>
+            {% for r in rincian %}
+              <tr><td><div class="who"><span class="avatar" style="width:32px;height:32px">{{ icon('music', 'i-sm') }}</span><span><b>{{ r.keterangan or r.kode }}</b><span class="mono">{{ r.kode }}</span></span></div></td>
+                <td class="num">{{ r.jumlah_putar|angka }}</td><td class="num">{{ r.tarif|rp }}</td><td class="num"><b>{{ r.subtotal|rp }}</b></td></tr>
+            {% endfor %}
+            <tr class="total"><td colspan="3">Total</td><td class="num">{{ rincian|sum(attribute='subtotal')|rp }}</td></tr>
+            </tbody>
+          {% else %}
+            <thead><tr><th>Divisi</th><th style="width:40%"></th><th class="num">Jumlah</th></tr></thead>
+            <tbody>
+            {% for r in rincian %}
+              <tr><td><code>{{ r.kode }}</code> {{ r.keterangan or '' }}</td>
+                <td><div class="bar soft"><span style="width:{{ r.subtotal / maks * 100 }}%"></span></div></td>
+                <td class="num">{{ r.subtotal|rp }}</td></tr>
+            {% endfor %}
+            <tr class="total"><td colspan="2">Total</td><td class="num">{{ rincian|sum(attribute='subtotal')|rp }}</td></tr>
+            </tbody>
+          {% endif %}
+        </table>
+        {% else %}
+          {{ empty('Tidak ada rincian', 'Tagihan vendor dikirim sebagai satu angka total.', 'file') }}
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-h"><h2>Jurnal terkait</h2></div>
+      <div class="card-b">{{ jurnal_list(jurnal) }}</div>
+    </div>
+  </div>
+
+  <div class="dash-col">
+    <div class="assist">
+      <div class="assist-hi">{{ 'Utang ini sudah dibayar' if u.status == 'dibayar' else 'Langkah berikutnya' }}</div>
+      <h2>{{ 'Selesai ✓' if u.status == 'dibayar' else info.tombol }}</h2>
+      {% if u.status == 'menunggu_bayar' %}
+        {% if u.jenis == 'royalti' %}
+          <div class="rekening" data-rekening="{{ u.utang_id }}" style="margin-bottom:12px;background:#fff">
+            <span class="dot"></span>
+            <div style="flex:1;min-width:0"><div class="xs muted">Rekening tujuan dari SCM</div><div class="isi small" style="font-weight:650"></div></div>
+            <button class="icon-btn" style="width:32px;height:32px" data-muat title="Ambil ulang rekening" aria-label="Ambil ulang rekening">{{ icon('refresh', 'i-sm') }}</button>
+          </div>
+        {% endif %}
+        <button class="btn btn-grad" data-aksi="bayar-utang" data-id="{{ u.utang_id }}" data-jumlah="{{ u.jumlah|rp }}" data-nama="{{ u.nama_pihak }}" data-tujuan="{{ tujuan }}"
+          {% if u.jenis == 'royalti' %}data-butuh-rekening disabled{% endif %}>Bayar {{ u.jumlah|rp }} (simulasi)</button>
+        {% if callback %}<p class="small muted" style="text-align:center;margin:12px 0 0">Setelah tersimpan, Keuangan memanggil <code>{{ callback }}</code> di {{ tujuan }}.</p>{% endif %}
+      {% else %}
+        <p class="small muted" style="text-align:center;margin:0">Kas berkurang {{ u.jumlah|rp }}{% if tujuan %} dan {{ tujuan }} sudah diberi tahu{% endif %}.</p>
+      {% endif %}
+    </div>
+    {% if tujuan %}
+    <div class="card">
+      <div class="card-h"><h2>Panggilan ke {{ tujuan }}</h2></div>
+      {% if antre %}{{ antrean_list(antre) }}{% else %}<div class="card-b small muted">Belum ada panggilan gagal untuk dokumen ini.</div>{% endif %}
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

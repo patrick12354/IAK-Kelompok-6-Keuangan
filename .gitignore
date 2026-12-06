@@ -6,5 +6,22 @@
 /Referensi Materi/
 /Template Laporan UAS IAK.docx
 
+# Rahasia & data lokal
+config.json
+instance/
+*.db
+*.db-wal
+*.db-shm
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# Editor / tools
+.claude/
+
 # OS
 .DS_Store

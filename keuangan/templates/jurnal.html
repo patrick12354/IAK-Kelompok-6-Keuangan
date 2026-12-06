@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% from "_macros.html" import icon, empty %}
+{% block title %}Jurnal{% endblock %}
+{% block crumb %}<p class="crumb">Pembukuan · dibuat otomatis oleh mesin jurnal, tidak ada yang diketik manual</p>{% endblock %}
+{% block content %}
+<div class="grid g3" style="margin-bottom:16px">
+  <div class="card kpi"><div class="kpi-top"><span class="kpi-label">Jumlah jurnal</span></div><div class="kpi-row"><span class="kpi-value">{{ jurnal|length }}</span></div></div>
+  <div class="card kpi"><div class="kpi-top"><span class="kpi-label">Total debit</span></div><div class="kpi-row"><span class="kpi-value">{{ total_d|rp_singkat }}</span><span class="kpi-note">{{ total_d|rp }}</span></div></div>
+  <div class="card kpi">
+    <div class="kpi-top"><span class="kpi-label">Total kredit</span>
+      {% if total_d == total_k %}<span class="delta up">{{ icon('check', 'i-xs') }}Seimbang</span>{% else %}<span class="delta down">Tidak seimbang</span>{% endif %}</div>
+    <div class="kpi-row"><span class="kpi-value">{{ total_k|rp_singkat }}</span><span class="kpi-note">{{ total_k|rp }}</span></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-h"><h2>Jurnal umum</h2><span class="spacer"></span>
+    <nav class="ptabs bare"><a class="ptab aktif" href="{{ url_for('ui.jurnal') }}">Jurnal</a><a class="ptab" href="{{ url_for('ui.buku_besar') }}">Buku besar</a></nav></div>
+  <div class="table-wrap">
+    <table class="t">
+      <thead><tr><th style="width:150px">Jurnal</th><th style="width:120px">Tanggal</th><th>Akun / keterangan</th><th class="num" style="width:150px">Debit</th><th class="num" style="width:150px">Kredit</th></tr></thead>
+      <tbody>
+      {% for j in jurnal %}
+        <tr class="grup" id="{{ j.jurnal_id }}">
+          <td><code>{{ j.jurnal_id }}</code></td>
+          <td class="nowrap">{{ j.tanggal|tgl }}</td>
+          <td colspan="3">{{ j.keterangan }} <span class="muted xs">· {{ j.sumber_jenis }}{% if j.sumber_id %} {{ j.sumber_id }}{% endif %}</span></td>
+        </tr>
+        {% for b in baris.get(j.jurnal_id, []) %}
+          <tr class="sub">
+            <td></td><td></td>
+            <td class="{{ 'kredit-indent' if b.kredit }}"><a href="{{ url_for('ui.buku_besar', akun=b.akun_kode) }}" style="text-decoration:none"><code>{{ b.akun_kode }}</code> {{ b.nama }}</a></td>
+            <td class="num">{{ b.debit|angka if b.debit else '' }}</td>
+            <td class="num">{{ b.kredit|angka if b.kredit else '' }}</td>
+          </tr>
+        {% endfor %}
+      {% endfor %}
+      <tr class="total"><td colspan="3">Total</td><td class="num">{{ total_d|angka }}</td><td class="num">{{ total_k|angka }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card section">
+  <div class="card-h"><h2>Bagan akun</h2><span class="spacer"></span><span class="small muted">{{ akun|length }} akun dari data awal</span></div>
+  <div class="table-wrap">
+    <table class="t hover">
+      <thead><tr><th>Kode</th><th>Nama akun</th><th>Jenis</th><th>Saldo normal</th></tr></thead>
+      <tbody>
+      {% for a in akun %}
+        <tr><td><a class="id" href="{{ url_for('ui.buku_besar', akun=a.kode) }}">{{ a.kode }}</a></td><td>{{ a.nama }}</td><td>{{ a.jenis|capitalize }}</td><td>{{ a.saldo_normal|capitalize }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
