@@ -1,4 +1,11 @@
-"""Endpoint yang dipanggil sistem lain: /oauth/token dan /v1/... (wajib token, kecuali health)."""
+"""Endpoint yang dipanggil sistem lain: /oauth/token dan /v1/... (wajib token, kecuali health).
+
+Dua cara login diterima:
+1. OAuth client credentials: POST /oauth/token lalu `Authorization: Bearer <access_token>` (15 menit).
+2. Token tetap (API key): `Authorization: Bearer <client_secret>` atau `X-API-Key: <client_secret>`.
+   Dipakai SCM, yang hanya mengenal satu token tetap (KEUANGAN_API_TOKEN di .env SCM).
+"""
+import hashlib
 import json
 import secrets
 import time
@@ -30,7 +37,7 @@ def _mulai_log():
 @bp.after_app_request
 def _catat_log(resp):
     p = request.path
-    if not (p.startswith("/v1/") or p == "/oauth/token") or p == "/v1/health":
+    if not (p.startswith("/v1/") or p == "/oauth/token") or p in ("/v1/health", "/health"):
         return resp
     try:
         body = request.get_json(silent=True)
@@ -73,20 +80,40 @@ def token():
     return jsonify({"access_token": tok, "token_type": "Bearer", "expires_in": UMUR_TOKEN})
 
 
+_api_key_cache = {}  # sha256(secret) -> client_id, supaya hash secret tidak dicek ulang tiap request
+
+
+def _client_dari_api_key(db, kunci):
+    """Token tetap = client_secret klien. Kembalikan client_id, atau None bila tidak cocok."""
+    sidik = hashlib.sha256(kunci.encode()).hexdigest()
+    if sidik in _api_key_cache:
+        return _api_key_cache[sidik]
+    for row in db.execute("SELECT client_id, secret_hash FROM klien"):
+        if check_password_hash(row["secret_hash"], kunci):
+            _api_key_cache[sidik] = row["client_id"]
+            return row["client_id"]
+    return None
+
+
 def butuh_token(*boleh):
-    """Cek token Bearer. Bila `boleh` diisi, hanya client_id tersebut yang diizinkan."""
+    """Cek token (OAuth atau token tetap). Bila `boleh` diisi, hanya client_id tersebut yang diizinkan."""
     def deco(fn):
         @wraps(fn)
         def wrapper(*a, **kw):
             h = request.headers.get("Authorization", "")
-            if not h.startswith("Bearer "):
-                return err(401, "token tidak ada; kirim header Authorization: Bearer <token>")
-            row = get_db().execute("SELECT client_id, kedaluwarsa FROM token WHERE token = ?", (h[7:].strip(),)).fetchone()
-            if row is None:
-                return err(401, "token tidak dikenal")
-            if row["kedaluwarsa"] < time.time():
-                return err(401, "token kedaluwarsa, minta token baru lewat POST /oauth/token")
-            g.client_id = row["client_id"]
+            kunci = h[7:].strip() if h.startswith("Bearer ") else request.headers.get("X-API-Key", "").strip()
+            if not kunci:
+                return err(401, "token tidak ada; kirim header Authorization: Bearer <token> atau X-API-Key")
+            db = get_db()
+            row = db.execute("SELECT client_id, kedaluwarsa FROM token WHERE token = ?", (kunci,)).fetchone()
+            if row is not None:
+                if row["kedaluwarsa"] < time.time():
+                    return err(401, "token kedaluwarsa, minta token baru lewat POST /oauth/token")
+                g.client_id = row["client_id"]
+            else:
+                g.client_id = _client_dari_api_key(db, kunci)
+                if g.client_id is None:
+                    return err(401, "token tidak dikenal")
             if boleh and g.client_id not in boleh:
                 return err(401, f"client {g.client_id} tidak berhak memanggil endpoint ini")
             return fn(*a, **kw)
@@ -110,6 +137,7 @@ def _json():
 
 # ------------------------------------------------------------------ endpoint
 @bp.get("/v1/health")
+@bp.get("/health")  # SCM mengecek KEUANGAN_HEALTH_PATH, bawaannya /health
 def health():
     return jsonify({"status": "ok", "sistem": "keuangan", "waktu": time.strftime("%Y-%m-%dT%H:%M:%S")})
 
@@ -130,6 +158,18 @@ def get_invoice(invoice_id):
 @butuh_token("scm")
 def post_royalti():
     return _jalankan(lambda: layanan.buat_utang(get_db(), g.client_id, "royalti", _json()), 201)
+
+
+@bp.post("/v1/pembelian-lisensi")
+@butuh_token("scm")
+def post_pembelian_lisensi():
+    return _jalankan(lambda: layanan.buat_utang(get_db(), g.client_id, "lisensi", _json()), 201)
+
+
+@bp.get("/v1/gaji")
+@butuh_token("scm", "hrm")
+def get_gaji():
+    return _jalankan(lambda: layanan.gaji_pegawai(get_db(), request.args.get("id_pegawai")))
 
 
 @bp.post("/v1/penggajian")

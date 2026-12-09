@@ -1,4 +1,4 @@
-"""Koneksi SQLite, skema 11 tabel, data awal, dan reset demo."""
+"""Koneksi SQLite, skema 12 tabel, data awal, migrasi, dan reset demo."""
 import json
 import sqlite3
 from pathlib import Path
@@ -37,7 +37,7 @@ CREATE TABLE IF NOT EXISTS invoice (
 
 CREATE TABLE IF NOT EXISTS utang (
     utang_id     TEXT PRIMARY KEY,
-    jenis        TEXT NOT NULL CHECK (jenis IN ('royalti','gaji','vendor')),
+    jenis        TEXT NOT NULL CHECK (jenis IN ('royalti','gaji','vendor','lisensi')),
     pengirim     TEXT NOT NULL,
     ref          TEXT NOT NULL,
     pihak_id     TEXT NOT NULL,
@@ -45,6 +45,7 @@ CREATE TABLE IF NOT EXISTS utang (
     periode      TEXT NOT NULL,
     jumlah       INTEGER NOT NULL CHECK (jumlah > 0),
     keterangan   TEXT,
+    rekening_tujuan TEXT,
     status       TEXT NOT NULL CHECK (status IN ('menunggu_bayar','dibayar')),
     dibuat_pada  TEXT NOT NULL,
     dibayar_pada TEXT,
@@ -61,9 +62,22 @@ CREATE TABLE IF NOT EXISTS utang_rincian (
     subtotal     INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS gaji_pegawai (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    utang_id    TEXT NOT NULL REFERENCES utang(utang_id) ON DELETE CASCADE,
+    id_pegawai  TEXT NOT NULL,
+    nama        TEXT,
+    divisi      TEXT,
+    gaji_pokok  INTEGER NOT NULL,
+    tunjangan   INTEGER NOT NULL DEFAULT 0,
+    potongan    INTEGER NOT NULL DEFAULT 0,
+    total       INTEGER NOT NULL,
+    UNIQUE (utang_id, id_pegawai)
+);
+
 CREATE TABLE IF NOT EXISTS pembayaran (
     pembayaran_id   TEXT PRIMARY KEY,
-    dokumen_jenis   TEXT NOT NULL CHECK (dokumen_jenis IN ('invoice','royalti','gaji','vendor')),
+    dokumen_jenis   TEXT NOT NULL CHECK (dokumen_jenis IN ('invoice','royalti','gaji','vendor','lisensi')),
     dokumen_id      TEXT NOT NULL UNIQUE,
     jumlah          INTEGER NOT NULL CHECK (jumlah > 0),
     tanggal         TEXT NOT NULL,
@@ -127,9 +141,10 @@ CREATE TABLE IF NOT EXISTS panggilan_keluar (
 
 CREATE INDEX IF NOT EXISTS ix_jurnal_periode ON jurnal(periode);
 CREATE INDEX IF NOT EXISTS ix_baris_akun ON jurnal_baris(akun_kode);
+CREATE INDEX IF NOT EXISTS ix_gaji_pegawai ON gaji_pegawai(id_pegawai);
 """
 
-TABEL_TRANSAKSI = ["jurnal_baris", "jurnal", "pembayaran", "utang_rincian", "utang", "invoice",
+TABEL_TRANSAKSI = ["jurnal_baris", "jurnal", "pembayaran", "gaji_pegawai", "utang_rincian", "utang", "invoice",
                    "panggilan_keluar", "log_api"]
 
 
@@ -172,8 +187,44 @@ def muat_data_awal(conn):
                        baris=baris)
 
 
+def _kolom(conn, tabel):
+    return [r["name"] for r in conn.execute(f"PRAGMA table_info({tabel})")]
+
+
+def _bangun_ulang(conn, tabel):
+    """Ganti tabel lama dengan definisi terbaru di SKEMA (CHECK di SQLite tidak bisa di-ALTER)."""
+    awal = SKEMA.index(f"CREATE TABLE IF NOT EXISTS {tabel} (")
+    ddl = SKEMA[awal:SKEMA.index(");", awal) + 2].replace(f"EXISTS {tabel} (", f"EXISTS {tabel}_baru (")
+    lama = _kolom(conn, tabel)
+    conn.execute(ddl)
+    sama = ", ".join(k for k in _kolom(conn, f"{tabel}_baru") if k in lama)
+    conn.execute(f"INSERT INTO {tabel}_baru ({sama}) SELECT {sama} FROM {tabel}")
+    conn.execute(f"DROP TABLE {tabel}")
+    conn.execute(f"ALTER TABLE {tabel}_baru RENAME TO {tabel}")
+
+
+def migrasi(conn):
+    """Database lama (sebelum pembelian lisensi dari SCM) diperbarui tanpa kehilangan data."""
+    perlu = [t for t in ("utang", "pembayaran")
+             if "'lisensi'" not in (conn.execute("SELECT sql FROM sqlite_master WHERE name = ?", (t,)).fetchone() or [""])[0]]
+    if not perlu:
+        return
+    conn.execute("PRAGMA foreign_keys = OFF")
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        for t in perlu:
+            _bangun_ulang(conn, t)
+        conn.execute("COMMIT")
+    except Exception:
+        conn.execute("ROLLBACK")
+        raise
+    finally:
+        conn.execute("PRAGMA foreign_keys = ON")
+
+
 def init_db(conn, klien_masuk):
     conn.executescript(SKEMA)
+    migrasi(conn)
     conn.execute("BEGIN IMMEDIATE")
     try:
         # secret klien disimpan dalam bentuk hash; disinkronkan dengan config setiap start
@@ -183,6 +234,10 @@ def init_db(conn, klien_masuk):
                          (cid, generate_password_hash(secret)))
         if conn.execute("SELECT COUNT(*) FROM akun").fetchone()[0] == 0:
             muat_data_awal(conn)
+        else:  # akun baru di seed (mis. Utang/Beban Lisensi) ikut ditambahkan ke database lama
+            for a in seed()["akun"]:
+                conn.execute("INSERT OR IGNORE INTO akun (kode, nama, jenis, saldo_normal) VALUES (?,?,?,?)",
+                             (a["kode"], a["nama"], a["jenis"], SALDO_NORMAL[a["jenis"]]))
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")

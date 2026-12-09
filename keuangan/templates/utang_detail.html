@@ -1,9 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, status_badge, jurnal_list, antrean_list, empty %}
 {% block title %}{{ u.utang_id }}{% endblock %}
-{% set tujuan = {'royalti': 'SCM', 'gaji': 'HRM', 'vendor': ''}[u.jenis] %}
-{% set asal = {'royalti': 'scm', 'gaji': 'hrm', 'vendor': 'scm'}[u.jenis] %}
-{% set callback = {'royalti': 'PUT /v1/royalti/' ~ u.utang_id ~ '/status', 'gaji': 'PUT /v1/penggajian/' ~ u.utang_id ~ '/status', 'vendor': ''}[u.jenis] %}
+{% set tujuan = {'royalti': 'SCM', 'lisensi': 'SCM', 'gaji': 'HRM', 'vendor': ''}[u.jenis] %}
+{% set asal = {'royalti': 'scm', 'lisensi': 'scm', 'gaji': 'hrm', 'vendor': 'scm'}[u.jenis] %}
+{% set callback = {'royalti': 'PUT /v1/royalti/' ~ u.utang_id ~ '/status', 'lisensi': 'PUT /v1/pembelian-lisensi/' ~ u.utang_id ~ '/status', 'gaji': 'PUT /v1/penggajian/' ~ u.utang_id ~ '/status', 'vendor': ''}[u.jenis] %}
+{% set ke_pemasok = u.jenis in ('royalti', 'lisensi') %}
 {% block crumb %}<p class="crumb"><a href="{{ url_for('ui.daftar_utang', jenis=u.jenis) }}">{{ info.judul }}</a> / {{ u.utang_id }}</p>{% endblock %}
 {% block content %}
 <div class="dash">
@@ -11,7 +12,7 @@
     <div class="card">
       <div class="card-h">
         <div class="who"><span class="avatar" style="width:44px;height:44px">{{ u.nama_pihak|inisial }}<span class="av-src {{ asal }}">{{ asal[0]|upper }}</span></span>
-          <span><b style="font-size:16px">{{ u.nama_pihak }}</b><span>{{ u.pihak_id if u.jenis == 'royalti' else info.judul }} · periode {{ u.periode }} · dari {{ info.asal }}</span></span></div>
+          <span><b style="font-size:16px">{{ u.nama_pihak }}</b><span>{{ u.pihak_id if ke_pemasok else info.judul }} · periode {{ u.periode }} · dari {{ info.asal }}</span></span></div>
         <span class="spacer"></span>{{ status_badge(u.status) }}
       </div>
       <div class="card-b">
@@ -29,7 +30,7 @@
     </div>
 
     <div class="card">
-      <div class="card-h"><h2>{{ 'Rincian per lagu' if u.jenis == 'royalti' else 'Rincian per divisi' if u.jenis == 'gaji' else 'Rincian' }}</h2></div>
+      <div class="card-h"><h2>{{ 'Rincian per lagu' if u.jenis == 'royalti' else 'Rincian per divisi' if u.jenis == 'gaji' else 'Kontrak lisensi' if u.jenis == 'lisensi' else 'Rincian' }}</h2></div>
       <div class="table-wrap">
         {% if rincian %}
         {% set maks = rincian|map(attribute='subtotal')|max %}
@@ -42,6 +43,13 @@
                 <td class="num">{{ r.jumlah_putar|angka }}</td><td class="num">{{ r.tarif|rp }}</td><td class="num"><b>{{ r.subtotal|rp }}</b></td></tr>
             {% endfor %}
             <tr class="total"><td colspan="3">Total</td><td class="num">{{ rincian|sum(attribute='subtotal')|rp }}</td></tr>
+            </tbody>
+          {% elif u.jenis == 'lisensi' %}
+            <thead><tr><th>Kontrak</th><th>Masa berlaku &amp; wilayah</th><th class="num">Nominal</th></tr></thead>
+            <tbody>
+            {% for r in rincian %}
+              <tr><td><code>{{ r.kode }}</code></td><td>{{ r.keterangan or '-' }}</td><td class="num"><b>{{ r.subtotal|rp }}</b></td></tr>
+            {% endfor %}
             </tbody>
           {% else %}
             <thead><tr><th>Divisi</th><th style="width:40%"></th><th class="num">Jumlah</th></tr></thead>
@@ -61,6 +69,23 @@
       </div>
     </div>
 
+    {% if pegawai %}
+    <div class="card">
+      <div class="card-h"><h2>Rincian per pegawai</h2><span class="spacer"></span><span class="small muted">dibaca SCM lewat <code>GET /v1/gaji</code></span></div>
+      <div class="table-wrap">
+        <table class="t">
+          <thead><tr><th>Pegawai</th><th>Divisi</th><th class="num">Gaji pokok</th><th class="num">Tunjangan</th><th class="num">Potongan</th><th class="num">Total</th></tr></thead>
+          <tbody>
+          {% for p in pegawai %}
+            <tr><td><b>{{ p.nama or p.id_pegawai }}</b> <span class="mono xs muted">{{ p.id_pegawai }}</span></td><td>{{ p.divisi or '-' }}</td>
+              <td class="num">{{ p.gaji_pokok|rp }}</td><td class="num">{{ p.tunjangan|rp }}</td><td class="num">{{ p.potongan|rp }}</td><td class="num"><b>{{ p.total|rp }}</b></td></tr>
+          {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
     <div class="card">
       <div class="card-h"><h2>Jurnal terkait</h2></div>
       <div class="card-b">{{ jurnal_list(jurnal) }}</div>
@@ -72,7 +97,7 @@
       <div class="assist-hi">{{ 'Utang ini sudah dibayar' if u.status == 'dibayar' else 'Langkah berikutnya' }}</div>
       <h2>{{ 'Selesai ✓' if u.status == 'dibayar' else info.tombol }}</h2>
       {% if u.status == 'menunggu_bayar' %}
-        {% if u.jenis == 'royalti' %}
+        {% if ke_pemasok %}
           <div class="rekening" data-rekening="{{ u.utang_id }}" style="margin-bottom:12px;background:#fff">
             <span class="dot"></span>
             <div style="flex:1;min-width:0"><div class="xs muted">Rekening tujuan dari SCM</div><div class="isi small" style="font-weight:650"></div></div>
@@ -80,7 +105,7 @@
           </div>
         {% endif %}
         <button class="btn btn-grad" data-aksi="bayar-utang" data-id="{{ u.utang_id }}" data-jumlah="{{ u.jumlah|rp }}" data-nama="{{ u.nama_pihak }}" data-tujuan="{{ tujuan }}"
-          {% if u.jenis == 'royalti' %}data-butuh-rekening disabled{% endif %}>Bayar {{ u.jumlah|rp }} (simulasi)</button>
+          {% if ke_pemasok %}data-butuh-rekening disabled{% endif %}>Bayar {{ u.jumlah|rp }} (simulasi)</button>
         {% if callback %}<p class="small muted" style="text-align:center;margin:12px 0 0">Setelah tersimpan, Keuangan memanggil <code>{{ callback }}</code> di {{ tujuan }}.</p>{% endif %}
       {% else %}
         <p class="small muted" style="text-align:center;margin:0">Kas berkurang {{ u.jumlah|rp }}{% if tujuan %} dan {{ tujuan }} sudah diberi tahu{% endif %}.</p>

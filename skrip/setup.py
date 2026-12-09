@@ -74,10 +74,16 @@ def atur():
         url = tanya("URL", bawaan, wajib=True)
         if url.lower() == "mock":
             mitra[peran] = {"base_url": f"http://127.0.0.1:{PORT_MOCK[peran]}", "client_secret": SECRET_MOCK}
+            if peran == "scm":
+                mitra[peran]["auth"] = "token"
             mock.append(peran)
             continue
         lama = m.get("client_secret", "")
         lama = "" if lama == SECRET_MOCK else lama
+        if peran == "scm":  # SCM tidak memakai OAuth, hanya token tetap SCM_API_TOKEN
+            secret = tanya("Token API dari SCM (nilai SCM_API_TOKEN di .env SCM)", lama, wajib=True)
+            mitra[peran] = {"base_url": rapikan_url(url), "client_secret": secret, "auth": "token"}
+            continue
         secret = tanya(f"Secret dari {NAMA[peran]} untuk client_id 'keuangan'", lama, wajib=True)
         mitra[peran] = {"base_url": rapikan_url(url), "client_secret": secret}
 
@@ -135,6 +141,7 @@ def ringkas():
     print(f"  {ABU}Alamat publik di atas + client_id dan secret masing-masing:{RESET}")
     for k in ("crm", "scm", "hrm", "demo"):
         print(f"    {k:<5} {cfg['klien_masuk'].get(k, '-')}")
+    print(f"  {ABU}SCM: isi secret scm sebagai KEUANGAN_API_TOKEN di .env SCM (dipakai langsung sebagai Bearer).{RESET}")
 
     print(f"\n{TEBAL}  Koneksi ke kelompok lain{RESET}")
     for peran in ("crm", "scm", "hrm"):

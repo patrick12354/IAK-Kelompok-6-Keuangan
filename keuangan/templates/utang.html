@@ -1,9 +1,9 @@
 {% extends "base.html" %}
 {% from "_macros.html" import icon, status_badge, empty %}
 {% block title %}{{ info.judul }}{% endblock %}
-{% set endpoint = {'royalti': 'POST /v1/royalti', 'gaji': 'POST /v1/penggajian', 'vendor': 'POST /v1/tagihan-vendor'}[jenis] %}
-{% set tujuan = {'royalti': 'SCM', 'gaji': 'HRM', 'vendor': ''}[jenis] %}
-{% set asal = {'royalti': 'scm', 'gaji': 'hrm', 'vendor': 'scm'}[jenis] %}
+{% set endpoint = {'royalti': 'POST /v1/royalti', 'lisensi': 'POST /v1/pembelian-lisensi', 'gaji': 'POST /v1/penggajian', 'vendor': 'POST /v1/tagihan-vendor'}[jenis] %}
+{% set tujuan = {'royalti': 'SCM', 'lisensi': 'SCM', 'gaji': 'HRM', 'vendor': ''}[jenis] %}
+{% set asal = {'royalti': 'scm', 'lisensi': 'scm', 'gaji': 'hrm', 'vendor': 'scm'}[jenis] %}
 {% block crumb %}<p class="crumb">Transaksi · dari {{ info.asal }} lewat <code>{{ endpoint }}</code></p>{% endblock %}
 {% block content %}
 {% set dibayar = utang|selectattr('status', 'equalto', 'dibayar')|list|length %}
@@ -43,7 +43,7 @@
           <td>{{ status_badge(u.status) }}</td>
           <td class="num">
             {% if u.status == 'menunggu_bayar' %}
-              {% if jenis == 'royalti' %}
+              {% if jenis in ('royalti', 'lisensi') %}
                 <a class="btn btn-sm btn-primary" href="{{ url_for('ui.detail_utang', utang_id=u.utang_id) }}">Cek rekening &amp; bayar</a>
               {% else %}
                 <button class="btn btn-sm btn-primary" data-aksi="bayar-utang" data-id="{{ u.utang_id }}" data-jumlah="{{ u.jumlah|rp }}" data-nama="{{ u.nama_pihak }}" data-tujuan="{{ tujuan }}">{{ info.tombol }}</button>
@@ -55,7 +55,7 @@
       </tbody>
     </table>
     {% else %}
-      {{ empty('Belum ada ' ~ info.judul|lower, 'Data muncul setelah ' ~ info.asal ~ ' memanggil <code>' ~ endpoint ~ '</code>.', {'royalti':'music','gaji':'users','vendor':'server'}[jenis]) }}
+      {{ empty('Belum ada ' ~ info.judul|lower, 'Data muncul setelah ' ~ info.asal ~ ' memanggil <code>' ~ endpoint ~ '</code>.', {'royalti':'music','lisensi':'file','gaji':'users','vendor':'server'}[jenis]) }}
     {% endif %}
   </div>
 </div>

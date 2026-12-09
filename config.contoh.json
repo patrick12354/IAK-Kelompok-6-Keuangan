@@ -4,7 +4,7 @@
   "client_id_sendiri": "keuangan",
 
   "klien_masuk": {
-    "_catatan": "Secret yang KITA buat untuk kelompok lain saat memanggil server Keuangan. Bagikan secara pribadi.",
+    "_catatan": "Secret yang KITA buat untuk kelompok lain. Bisa ditukar token lewat POST /oauth/token, atau dipakai langsung sebagai Bearer/X-API-Key (SCM: isi sebagai KEUANGAN_API_TOKEN). Bagikan secara pribadi.",
     "crm": "dev-secret-crm",
     "scm": "dev-secret-scm",
     "hrm": "dev-secret-hrm",
@@ -14,7 +14,8 @@
   "mitra": {
     "_catatan": "Alamat server kelompok lain + secret yang MEREKA berikan untuk client_id 'keuangan'.",
     "crm": { "base_url": "http://127.0.0.1:5101", "client_secret": "dev-secret-keuangan" },
-    "scm": { "base_url": "http://127.0.0.1:5102", "client_secret": "dev-secret-keuangan" },
+    "scm": { "base_url": "http://127.0.0.1:5102", "client_secret": "dev-secret-keuangan", "auth": "token",
+             "_catatan": "SCM tidak punya /oauth/token: client_secret di sini = SCM_API_TOKEN milik SCM, dikirim langsung sebagai Bearer." },
     "hrm": { "base_url": "http://127.0.0.1:5103", "client_secret": "dev-secret-keuangan" }
   }
 }

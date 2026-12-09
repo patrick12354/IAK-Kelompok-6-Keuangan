@@ -40,6 +40,7 @@
       <div class="nav-label">Transaksi</div>
       {{ nav(url_for('ui.daftar_invoice'), 'Invoice', 'receipt', path.startswith('/ui/invoice')) }}
       {{ nav(url_for('ui.daftar_utang', jenis='royalti'), 'Utang Royalti', 'music', utang_jenis == 'royalti') }}
+      {{ nav(url_for('ui.daftar_utang', jenis='lisensi'), 'Utang Lisensi', 'file', utang_jenis == 'lisensi') }}
       {{ nav(url_for('ui.daftar_utang', jenis='gaji'), 'Utang Gaji', 'users', utang_jenis == 'gaji') }}
       {{ nav(url_for('ui.daftar_utang', jenis='vendor'), 'Utang Vendor', 'server', utang_jenis == 'vendor') }}
       <div class="nav-label">Pembukuan</div>

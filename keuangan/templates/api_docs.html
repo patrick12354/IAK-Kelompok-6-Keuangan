@@ -15,12 +15,14 @@
     <table class="t hover">
       <thead><tr><th>Endpoint</th><th>Pemanggil</th><th>Fungsi</th><th>Status</th></tr></thead>
       <tbody>
-        {{ ep('POST', '/oauth/token', 'semua', 'Tukar client_id + client_secret dengan token Bearer 15 menit', '200 400 401') }}
-        {{ ep('GET', '/v1/health', 'semua', 'Cek server hidup, tanpa token', '200') }}
+        {{ ep('POST', '/oauth/token', 'semua', 'Tukar client_id + client_secret dengan token Bearer 15 menit (opsional: client_secret juga bisa dipakai langsung sebagai Bearer / X-API-Key)', '200 400 401') }}
+        {{ ep('GET', '/v1/health', 'semua', 'Cek server hidup, tanpa token (alias /health)', '200') }}
         {{ ep('POST', '/v1/invoice', 'crm', 'Buat tagihan langganan', '201 400 401 409') }}
         {{ ep('GET', '/v1/invoice/{id}', 'semua', 'Cek status tagihan', '200 401 404') }}
-        {{ ep('POST', '/v1/royalti', 'scm', 'Catat utang royalti satu pemasok satu periode', '201 400 401 409') }}
-        {{ ep('POST', '/v1/penggajian', 'hrm', 'Catat total gaji satu periode', '201 400 401 409') }}
+        {{ ep('POST', '/v1/royalti', 'scm', 'Catat utang royalti (format SCM: id_royalti, pemasok, rincian, total_royalti)', '201 400 401 409') }}
+        {{ ep('POST', '/v1/pembelian-lisensi', 'scm', 'Catat utang biaya lisensi hasil negosiasi kontrak', '201 400 401 409') }}
+        {{ ep('GET', '/v1/gaji?id_pegawai=', 'scm, hrm', 'Slip gaji satu pegawai per periode (dari rincian_pegawai HRM)', '200 400 401') }}
+        {{ ep('POST', '/v1/penggajian', 'hrm', 'Catat total gaji satu periode (+ rincian_pegawai opsional)', '201 400 401 409') }}
         {{ ep('POST', '/v1/tagihan-vendor', 'scm', 'Catat biaya CDN/cloud', '201 400 401 409') }}
         {{ ep('GET', '/v1/laporan/laba-rugi?periode=', 'semua', 'Pendapatan, beban, laba rugi periode', '200 400 401') }}
         {{ ep('GET', '/v1/laporan/umur-piutang?tanggal=', 'semua', 'Invoice belum lunas per kelompok umur', '200 400 401') }}
@@ -40,8 +42,9 @@
       <thead><tr><th>Endpoint</th><th>Sistem</th><th>Kapan</th><th></th></tr></thead>
       <tbody>
         {{ ep('PUT', '/v1/langganan/{id}/status', 'CRM', 'Setelah invoice lunas (aktif) atau lewat jatuh tempo (ditangguhkan)', '') }}
-        {{ ep('GET', '/v1/pemasok/{id}', 'SCM', 'Sebelum royalti dibayar, ambil bank dan nomor rekening', '') }}
-        {{ ep('PUT', '/v1/royalti/{id}/status', 'SCM', 'Setelah royalti dibayar (dibayar)', '') }}
+        {{ ep('GET', '/v1/pemasok/{id}', 'SCM', 'Hanya bila tagihan tidak membawa rekening: ambil data.rekening', '') }}
+        {{ ep('PUT', '/v1/royalti/{id}/status', 'SCM', 'Setelah royalti dibayar: status, tanggal_bayar, referensi_pembayaran', '') }}
+        {{ ep('PUT', '/v1/pembelian-lisensi/{id}/status', 'SCM', 'Setelah biaya lisensi dibayar (body sama)', '') }}
         {{ ep('PUT', '/v1/penggajian/{id}/status', 'HRM', 'Setelah gaji dibayar (dibayar)', '') }}
         {{ ep('GET', '/v1/health', 'Semua', 'Berkala, untuk indikator koneksi', '') }}
       </tbody>
@@ -72,18 +75,47 @@ kiriman yang sama diulang:
   <div class="card">
     <div class="card-h"><h2>Contoh: SCM dan HRM</h2></div>
     <div class="card-b">
-<pre class="code">POST /v1/royalti                       (client scm)
-{ "ref": "ROY-2026-12-LBL-001", "periode": "2026-12",
-  "pemasok_id": "LBL-001", "nama_pemasok": "Nada Records",
-  "jumlah": 913800,
-  "rincian": [ { "konten_id": "TRK-0001", "jumlah_putar": 15230,
-                 "tarif": 60, "subtotal": 913800 } ] }
--> 201 { "utang_id": "ROY-2026-12-LBL-001", "status": "menunggu_bayar" }
+<pre class="code">Login SCM: token tetap, tanpa /oauth/token
+  Authorization: Bearer &lt;secret scm&gt;   (KEUANGAN_API_TOKEN di .env SCM)
+
+POST /v1/royalti                       (client scm)
+{ "id_royalti": "ROY-0001", "periode": "2026-11",
+  "pemasok": { "id_pemasok": "LBL-001", "nama": "Nusantara Records",
+               "rekening": { "bank": "BCA", "nomor_rekening": "1234567890",
+                             "atas_nama": "PT Nusantara Records" } },
+  "rincian": { "id_lagu": "TRK-0001", "jumlah_pemutaran": 10000,
+               "tarif_per_pemutaran": 50.0 },
+  "total_royalti": 500000.0, "mata_uang": "IDR" }
+-> 201 { "utang_id": "ROY-0001", "id_tagihan": "ROY-0001",
+         "status": "menunggu_bayar" }
+
+POST /v1/pembelian-lisensi             (client scm)
+{ "id_pembelian": "BLI-0001", "id_negosiasi": "NEG-0002",
+  "pemasok": { "id_pemasok": "LBL-003", "nama": "Sora Sound Label",
+               "rekening": { ... } },
+  "kontrak": { "id_kontrak": "LIC-008", "tanggal_mulai": "2026-12-24",
+               "tanggal_berakhir": "2027-12-24", "wilayah": ["ID", "MY"] },
+  "nominal": 15000000.0 }
+-> 201 { "utang_id": "BLI-0001", "id_tagihan": "BLI-0001", ... }
+
+Setelah dibayar, Keuangan memanggil SCM:
+PUT /v1/royalti/ROY-0001/status   (atau /v1/pembelian-lisensi/BLI-0001/status)
+{ "status": "dibayar", "tanggal_bayar": "2026-12-10",
+  "referensi_pembayaran": "PAY-2026-0001", "catatan": "..." }
+
+GET /v1/gaji?id_pegawai=EMP-002        (client scm)
+-> 200 { "id_pegawai": "EMP-002", "total": 1,
+         "data": [ { "periode": "2026-12", "gaji_pokok": 16000000,
+                     "tunjangan": 1600000, "potongan": 0, "total": 17600000,
+                     "status_bayar": "belum dibayar" } ] }
 
 POST /v1/penggajian                    (client hrm)
 { "ref": "GAJI-2026-12", "periode": "2026-12",
   "jumlah_karyawan": 22, "jumlah": 312180000,
-  "rincian_divisi": [ { "divisi": "ENG", "jumlah": 108900000 }, ... ] }
+  "rincian_divisi": [ { "divisi": "ENG", "jumlah": 108900000 }, ... ],
+  "rincian_pegawai": [ { "id_pegawai": "EMP-001", "nama": "Arif Setiawan",
+      "divisi": "ENG", "gaji_pokok": 25000000, "tunjangan": 2500000,
+      "potongan": 0, "total": 27500000 }, ... ] }      (opsional)
 -> 201 { "utang_id": "GAJI-2026-12", "status": "menunggu_bayar" }
 
 POST /v1/tagihan-vendor                (client scm)
@@ -97,10 +129,11 @@ POST /v1/tagihan-vendor                (client scm)
   <div class="card-h"><h2>Aturan validasi</h2></div>
   <div class="card-b">
     <ul style="margin:0;padding-left:18px">
-      <li>Semua field wajib harus ada; <code>jumlah</code> bilangan bulat positif; <code>periode</code> <code>YYYY-MM</code>; tanggal <code>YYYY-MM-DD</code>. Pesan error menyebut field yang salah.</li>
-      <li>Royalti: setiap rincian <code>subtotal = jumlah_putar × tarif</code>, dan total subtotal harus sama dengan <code>jumlah</code>. Penggajian: total <code>rincian_divisi</code> harus sama dengan <code>jumlah</code>.</li>
+      <li>Semua field wajib harus ada; <code>jumlah</code> bilangan bulat positif (angka seperti <code>500000.0</code> diterima); <code>periode</code> <code>YYYY-MM</code>; tanggal <code>YYYY-MM-DD</code>. Pesan error menyebut field yang salah.</li>
+      <li>Royalti: setiap rincian <code>subtotal = jumlah_putar × tarif</code>, dan total subtotal harus sama dengan <code>jumlah</code> (format SCM: <code>jumlah_pemutaran × tarif_per_pemutaran = total_royalti</code>). Penggajian: total <code>rincian_divisi</code> harus sama dengan <code>jumlah</code>; bila ada <code>rincian_pegawai</code>, tiap baris <code>total = gaji_pokok + tunjangan − potongan</code> dan jumlahnya sama dengan <code>jumlah</code>.</li>
       <li>Pasangan (pengirim, <code>ref</code>) yang sama ditolak <code>409</code>. Untuk utang, ID utang = <code>ref</code> pengirim.</li>
-      <li>Endpoint POST hanya menerima client pemiliknya (invoice: crm; royalti dan tagihan vendor: scm; penggajian: hrm; reset: demo).</li>
+      <li>Endpoint POST hanya menerima client pemiliknya (invoice: crm; royalti, pembelian lisensi, dan tagihan vendor: scm; penggajian: hrm; reset: demo). <code>GET /v1/gaji</code>: scm dan hrm.</li>
+      <li>Balasan 201 dan 409 untuk utang membawa <code>id_tagihan</code> (dibaca SCM sebagai nomor tagihan Keuangan). Rekening pemasok yang dikirim SCM disimpan dan dipakai saat bayar.</li>
     </ul>
   </div>
 </div>

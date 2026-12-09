@@ -140,16 +140,16 @@
     if (f) f(btn);
   });
 
-  // ---------- rekening pemasok (halaman detail royalti) ----------
+  // ---------- rekening pemasok (halaman detail royalti & lisensi) ----------
   const rek = document.querySelector("[data-rekening]");
   if (rek) {
     const out = rek.querySelector(".isi");
     const tombol = document.querySelector("[data-butuh-rekening]");
-    const muat = async () => {
+    const muat = async (segar = false) => {
       out.textContent = "Mengambil rekening dari SCM…";
       rek.querySelector(".dot").className = "dot";
       if (tombol) tombol.disabled = true;
-      const r = await kirim(`/ui/api/utang/${rek.dataset.rekening}/rekening`, { method: "GET" });
+      const r = await kirim(`/ui/api/utang/${rek.dataset.rekening}/rekening${segar ? "?segar=1" : ""}`, { method: "GET" });
       if (r.ok) {
         out.textContent = r.data.rekening;
         rek.querySelector(".dot").className = "dot ok";
@@ -159,7 +159,7 @@
         rek.querySelector(".dot").className = "dot bad";
       }
     };
-    rek.querySelector("[data-muat]").addEventListener("click", muat);
+    rek.querySelector("[data-muat]").addEventListener("click", () => muat(true));
     muat();
   }
 

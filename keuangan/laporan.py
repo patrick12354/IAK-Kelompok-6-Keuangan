@@ -1,7 +1,7 @@
 """Laporan keuangan. Semua angka dihitung dari jurnal_baris, tidak ada angka yang disimpan dua kali."""
 from datetime import date
 
-BEBAN_KEY = {"5-101": "royalti", "5-102": "gaji", "5-103": "cdn"}
+BEBAN_KEY = {"5-101": "royalti", "5-102": "gaji", "5-103": "cdn", "5-104": "lisensi"}
 KAS = "1-101"
 
 
@@ -24,7 +24,7 @@ def _saldo(akun, d, k):
 
 def laba_rugi(conn, periode):
     m = _mutasi(conn, "j.periode = ?", (periode,))
-    pendapatan, beban, rincian = 0, {"royalti": 0, "gaji": 0, "cdn": 0}, []
+    pendapatan, beban, rincian = 0, {"royalti": 0, "gaji": 0, "cdn": 0, "lisensi": 0}, []
     for a in _akun(conn):
         if a["jenis"] not in ("pendapatan", "beban"):
             continue
@@ -83,6 +83,7 @@ SUMBER_KAS = {
     "royalti": ("keluar", "Pembayaran royalti ke pemasok"),
     "gaji": ("keluar", "Pembayaran gaji karyawan"),
     "vendor": ("keluar", "Pembayaran vendor CDN/cloud"),
+    "lisensi": ("keluar", "Pembayaran lisensi ke pemasok"),
 }
 
 
@@ -168,7 +169,7 @@ def ringkasan(conn, periode):
         "kas": s("1-101"),
         "piutang": s("1-201"),
         "utang": sum(s(k) for k in akun if akun[k]["jenis"] == "kewajiban"),
-        "utang_rinci": {"royalti": s("2-101"), "gaji": s("2-102"), "vendor": s("2-103")},
+        "utang_rinci": {"royalti": s("2-101"), "gaji": s("2-102"), "vendor": s("2-103"), "lisensi": s("2-104")},
         "pendapatan": lr["pendapatan"],
         "total_beban": lr["total_beban"],
         "laba_rugi": lr["laba_rugi"],

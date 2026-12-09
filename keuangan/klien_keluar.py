@@ -1,6 +1,8 @@
 """Client untuk memanggil CRM, SCM, dan HRM.
 
 - Satu token per mitra, diperbarui bila umurnya lewat 15 menit atau mitra membalas 401.
+- Mitra yang tidak memakai OAuth (SCM) memakai token tetap: client_secret di config langsung
+  dikirim sebagai `Authorization: Bearer <token>` dan `X-API-Key`, tanpa POST /oauth/token.
 - Timeout 5 detik. Kegagalan tidak membatalkan transaksi lokal; panggilan disimpan di
   tabel panggilan_keluar dan bisa dikirim ulang dari tampilan.
 - Setiap panggilan (termasuk permintaan token) dicatat di log_api.
@@ -16,6 +18,10 @@ from flask import current_app
 NAMA = {"crm": "CRM", "scm": "SCM", "hrm": "HRM"}
 TIMEOUT = 5
 HEADER_DASAR = {"ngrok-skip-browser-warning": "true", "Accept": "application/json"}
+
+# Cara login ke mitra: "oauth" (minta token dulu) atau "token" (token tetap). Bisa diubah lewat
+# config mitra.<peran>.auth. SCM (repo scm_spotify) hanya mengenal token tetap SCM_API_TOKEN.
+AUTH_BAWAAN = {"crm": "oauth", "scm": "token", "hrm": "oauth"}
 
 _token_cache = {}  # mitra -> (token, kedaluwarsa_epoch)
 _lock = threading.Lock()
@@ -70,6 +76,8 @@ def _kirim(conn, mitra, metode, path, body=None, token=None, catat=True):
     headers = dict(HEADER_DASAR)
     if token:
         headers["Authorization"] = f"Bearer {token}"
+        if cara_auth(mitra) == "token":
+            headers["X-API-Key"] = token
     req_teks = json.dumps(body, ensure_ascii=False) if body is not None else None
     if path == "/oauth/token" and body:
         req_teks = json.dumps({**body, "client_secret": "***"})
@@ -89,7 +97,16 @@ def _kirim(conn, mitra, metode, path, body=None, token=None, catat=True):
     return r
 
 
+def cara_auth(mitra):
+    return (_cfg(mitra).get("auth") or AUTH_BAWAAN.get(mitra, "oauth")).lower()
+
+
 def _ambil_token(conn, mitra, paksa=False):
+    if cara_auth(mitra) == "token":
+        tok = _cfg(mitra).get("client_secret") or _cfg(mitra).get("api_token")
+        if not tok:
+            raise GagalPanggil(f"Token API {NAMA[mitra]} belum diisi di config")
+        return tok
     with _lock:
         tok = _token_cache.get(mitra)
         if tok and not paksa and tok[1] - 30 > time.time():
@@ -121,12 +138,13 @@ def lupakan_token(mitra=None):
 
 def _pesan_error(r, mitra):
     try:
-        isi = r.json().get("error")
+        j = r.json()
+        isi = j.get("error") or j.get("pesan")  # SCM memakai {"status": "gagal", "pesan": ...}
     except (ValueError, AttributeError):
         isi = None
     n = NAMA[mitra]
     if r.status_code == 401:
-        return f"Secret untuk {n} ditolak, cek konfigurasi"
+        return f"{'Token API' if cara_auth(mitra) == 'token' else 'Secret'} untuk {n} ditolak, cek konfigurasi"
     if r.status_code == 404:
         return f"{n}: {isi or 'data tidak ditemukan'} (404)"
     if r.status_code >= 500:
@@ -143,7 +161,7 @@ def panggil(conn, mitra, metode, path, body=None, *, antrekan=True, keterangan=N
         try:
             token = _ambil_token(conn, mitra)
             r = _kirim(conn, mitra, metode, path, body, token)
-            if r.status_code == 401:  # token mungkin kedaluwarsa di sisi mitra: minta baru satu kali
+            if r.status_code == 401 and cara_auth(mitra) == "oauth":  # token kedaluwarsa di sisi mitra: minta baru sekali
                 token = _ambil_token(conn, mitra, paksa=True)
                 r = _kirim(conn, mitra, metode, path, body, token)
             hasil.status_code = r.status_code

@@ -9,11 +9,17 @@ Buka http://127.0.0.1:5101/ untuk tombol pengirim transaksi ke Keuangan (invoice
 dan tombol "Matikan" untuk mensimulasikan server mitra mati (menguji Kirim ulang).
 
 Data mengikuti Data Demo/seed (pemasok, harga paket, gaji Desember Rp312.180.000).
+
+Peran SCM meniru repo SCM asli (github.com/nettaaass/scm_spotify-2):
+- tidak ada /oauth/token; login memakai token tetap (Bearer / X-API-Key),
+- respons dibungkus {"status": "sukses", "pesan", "data"},
+- tagihan dikirim dengan payload build_finance_payload() dan build_license_purchase_payload().
 """
 import argparse
 import json
 import secrets
 import time
+from pathlib import Path
 
 import requests
 from flask import Flask, jsonify, redirect, render_template_string, request
@@ -31,6 +37,25 @@ PEMASOK = {
 }
 GAJI_DIVISI = {"ENG": 108900000, "KUR": 35750000, "LIS": 44550000, "SUP": 34430000, "MKT": 29700000,
                "FIN": 31350000, "HR": 27500000}
+_SEED_HRM = Path(__file__).resolve().parent.parent / "Data Demo" / "seed" / "hrm.json"
+KARYAWAN = json.loads(_SEED_HRM.read_text(encoding="utf-8"))["karyawan"] if _SEED_HRM.exists() else []
+
+
+def _pemasok_scm(pid):
+    nama, rek = PEMASOK[pid]
+    return {"id_pemasok": pid, "nama": nama, "alamat": "Jakarta", "email": f"finance@{pid.lower()}.contoh.id",
+            "rekening": {"bank": "Bank Simulasi", "nomor_rekening": rek, "atas_nama": f"PT {nama}"}}
+
+
+def _royalti_scm(rid, pid, periode, lagu, judul, putar, tarif):
+    """Sama dengan build_finance_payload() di SCM: satu lagu per tagihan, angka float."""
+    return {"sumber": "SCM", "id_royalti": rid, "periode": periode, "pemasok": _pemasok_scm(pid),
+            "rincian": {"id_lagu": lagu, "judul_lagu": judul, "artis": "Artis Simulasi", "negara": "ID",
+                        "id_kontrak": "LIC-001", "jumlah_pemutaran": putar, "tarif_per_pemutaran": float(tarif),
+                        "rumus": f"{putar} x {tarif} = {putar * tarif}"},
+            "total_royalti": float(putar * tarif), "mata_uang": "IDR",
+            "tanggal_pengajuan": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "callback_status_url": f"http://127.0.0.1:5102/v1/royalti/{rid}/status"}
 
 
 def buat_app(peran, keuangan_url, secret_ke_keuangan, periode):
@@ -61,8 +86,13 @@ def buat_app(peran, keuangan_url, secret_ke_keuangan, periode):
         return catat(200, {"access_token": t, "token_type": "Bearer", "expires_in": 900})
 
     def cek_token():
-        t = request.headers.get("Authorization", "")[7:]
+        t = request.headers.get("Authorization", "")[7:] or request.headers.get("X-API-Key", "")
+        if peran == "scm":  # SCM asli hanya mengenal token tetap SCM_API_TOKEN
+            return t == SECRET_KEUANGAN
         return st["token"].get(t, 0) > time.time()
+
+    def ok_scm(data, pesan="Berhasil"):
+        return catat(200, {"status": "sukses", "pesan": pesan, "data": data})
 
     @app.get("/v1/health")
     def health():
@@ -90,15 +120,26 @@ def buat_app(peran, keuangan_url, secret_ke_keuangan, periode):
             if not cek_token():
                 return catat(401, {"error": "token tidak sah"})
             if pid not in PEMASOK:
-                return catat(404, {"error": f"pemasok {pid} tidak ada"})
-            nama, rek = PEMASOK[pid]
-            return catat(200, {"pemasok_id": pid, "nama": nama, "bank": "Bank Simulasi", "no_rekening": rek, "status": "aktif"})
+                return catat(404, {"status": "gagal", "pesan": f"Pemasok {pid} tidak ditemukan"})
+            return ok_scm({**_pemasok_scm(pid), "status": "aktif"})
+
+        def status_bayar(kunci, rid, label):
+            if not cek_token():
+                return catat(401, {"status": "gagal", "pesan": "Token API tidak valid atau tidak dikirim"})
+            d = request.get_json(silent=True) or {}
+            if d.get("status") not in ("dibayar", "lunas", "diproses", "ditolak"):
+                return catat(422, {"status": "gagal", "pesan": "Field 'status' wajib salah satu dari: diproses, dibayar, ditolak"})
+            return ok_scm({kunci: rid, "status_pembayaran": "dibayar" if d["status"] == "lunas" else d["status"],
+                           "referensi_pembayaran": d.get("referensi_pembayaran"), "tanggal_bayar": d.get("tanggal_bayar")},
+                          f"Status pembayaran {label} diperbarui")
 
         @app.put("/v1/royalti/<rid>/status")
         def status_royalti(rid):
-            if not cek_token():
-                return catat(401, {"error": "token tidak sah"})
-            return catat(200, {"royalti_id": rid, "status": (request.get_json(silent=True) or {}).get("status")})
+            return status_bayar("id_royalti", rid, "royalti")
+
+        @app.put("/v1/pembelian-lisensi/<pid>/status")
+        def status_lisensi(pid):
+            return status_bayar("id_pembelian", pid, "pembelian lisensi")
 
     if peran == "hrm":
         @app.put("/v1/penggajian/<gid>/status")
@@ -108,9 +149,11 @@ def buat_app(peran, keuangan_url, secret_ke_keuangan, periode):
             return catat(200, {"penggajian_id": gid, "status": (request.get_json(silent=True) or {}).get("status")})
 
     # ---------------------------------------------------------- sisi client (memanggil Keuangan)
-    def ke_keuangan(path, body):
+    def ke_keuangan(path, body, metode="POST"):
         h = {"ngrok-skip-browser-warning": "true"}
         try:
+            if peran == "scm":  # seperti SCM asli: token tetap KEUANGAN_API_TOKEN, tanpa minta token
+                st["token_keuangan"] = (secret_ke_keuangan, float("inf"))
             if not st["token_keuangan"] or st["token_keuangan"][1] < time.time():
                 r = requests.post(f"{keuangan_url}/oauth/token", json={"client_id": peran, "client_secret": secret_ke_keuangan},
                                   headers=h, timeout=5)
@@ -119,10 +162,15 @@ def buat_app(peran, keuangan_url, secret_ke_keuangan, periode):
                     st["kirim"].insert(0, {"waktu": time.strftime("%H:%M:%S"), "path": "/oauth/token", "status": hasil[0], "resp": hasil[1], "body": None})
                     return
                 st["token_keuangan"] = (r.json()["access_token"], time.time() + 850)
-            r = requests.post(f"{keuangan_url}{path}", json=body, headers={**h, "Authorization": f"Bearer {st['token_keuangan'][0]}"}, timeout=5)
-            st["kirim"].insert(0, {"waktu": time.strftime("%H:%M:%S"), "path": path, "status": r.status_code, "resp": r.json(), "body": body})
+            r = requests.request(metode, f"{keuangan_url}{path}", json=body, timeout=5,
+                                 headers={**h, "Authorization": f"Bearer {st['token_keuangan'][0]}"})
+            try:
+                resp = r.json()
+            except ValueError:
+                resp = r.text[:300]
+            st["kirim"].insert(0, {"waktu": time.strftime("%H:%M:%S"), "metode": metode, "path": path, "status": r.status_code, "resp": resp, "body": body})
         except requests.RequestException as e:
-            st["kirim"].insert(0, {"waktu": time.strftime("%H:%M:%S"), "path": path, "status": "ERR", "resp": str(e), "body": body})
+            st["kirim"].insert(0, {"waktu": time.strftime("%H:%M:%S"), "metode": metode, "path": path, "status": "ERR", "resp": str(e), "body": body})
 
     AKSI = {}
     if peran == "crm":
@@ -138,23 +186,35 @@ def buat_app(peran, keuangan_url, secret_ke_keuangan, periode):
             "ref": "SUB-9999-X", "langganan_id": "SUB-9999", "pelanggan_id": "CUST-9999", "nama_pelanggan": "Uji",
             "paket_id": "PLAN-IND", "periode": "Desember", "jumlah": -5, "jatuh_tempo": "besok"}))
     if peran == "scm":
-        AKSI["royalti-1"] = ("Kirim royalti Nada Records (Rp913.800)", lambda: ke_keuangan("/v1/royalti", {
-            "ref": f"ROY-{periode}-LBL-001", "periode": periode, "pemasok_id": "LBL-001", "nama_pemasok": "Nada Records",
-            "jumlah": 913800, "rincian": [{"konten_id": "TRK-0001", "judul": "Senja di Kota", "jumlah_putar": 15230, "tarif": 60, "subtotal": 913800}]}))
-        AKSI["royalti-2"] = ("Kirim royalti Suara Nusantara (2 lagu)", lambda: ke_keuangan("/v1/royalti", {
-            "ref": f"ROY-{periode}-LBL-002", "periode": periode, "pemasok_id": "LBL-002", "nama_pemasok": "Suara Nusantara",
-            "jumlah": 420500 + 210000, "rincian": [
+        AKSI["royalti-1"] = ("Kirim royalti Nada Records (Rp913.800)", lambda: ke_keuangan(
+            "/v1/royalti", _royalti_scm("ROY-0001", "LBL-001", periode, "TRK-0001", "Senja di Kota", 15230, 60)))
+        AKSI["royalti-2"] = ("Kirim royalti Suara Nusantara (Rp420.500)", lambda: ke_keuangan(
+            "/v1/royalti", _royalti_scm("ROY-0002", "LBL-002", periode, "TRK-0005", "Langit Jingga", 8410, 50)))
+        AKSI["lisensi"] = ("Kirim pembelian lisensi Kolektif Indie (Rp15.000.000)", lambda: ke_keuangan("/v1/pembelian-lisensi", {
+            "sumber": "SCM", "jenis": "pembelian_lisensi", "id_pembelian": "BLI-0001", "id_negosiasi": "NEG-0002",
+            "pemasok": _pemasok_scm("LBL-003"),
+            "kontrak": {"id_kontrak": "LIC-008", "tanggal_mulai": f"{periode}-24", "tanggal_berakhir": f"{int(periode[:4]) + 1}{periode[4:]}-24",
+                        "wilayah": ["ID", "MY"], "tarif_royalti": 58.0},
+            "nominal": 15000000.0, "mata_uang": "IDR", "tanggal_pengajuan": time.strftime("%Y-%m-%dT%H:%M:%S"),
+            "callback_status_url": "http://127.0.0.1:5102/v1/pembelian-lisensi/BLI-0001/status"}))
+        AKSI["royalti-format-lama"] = ("Kirim royalti format lama tanpa rekening (Keuangan ambil rekening)", lambda: ke_keuangan("/v1/royalti", {
+            "ref": f"ROY-{periode}-LBL-004", "periode": periode, "pemasok_id": "LBL-004", "nama_pemasok": "Global Sound Dist.",
+            "jumlah": 630500, "rincian": [
                 {"konten_id": "TRK-0005", "judul": "Langit Jingga", "jumlah_putar": 8410, "tarif": 50, "subtotal": 420500},
                 {"konten_id": "TRK-0006", "judul": "Kopi Pagi", "jumlah_putar": 4200, "tarif": 50, "subtotal": 210000}]}))
         AKSI["royalti-x"] = ("Kirim royalti pemasok tak dikenal SCM (bayar gagal)", lambda: ke_keuangan("/v1/royalti", {
             "ref": f"ROY-{periode}-LBL-099", "periode": periode, "pemasok_id": "LBL-099", "nama_pemasok": "Pemasok Hilang",
             "jumlah": 10000, "rincian": [{"konten_id": "TRK-0099", "jumlah_putar": 200, "tarif": 50, "subtotal": 10000}]}))
+        AKSI["cek-gaji"] = ("Cek gaji pegawai EMP-002 (GET /v1/gaji)", lambda: ke_keuangan("/v1/gaji?id_pegawai=EMP-002", None, "GET"))
         AKSI["vendor"] = ("Kirim tagihan CDN (Rp45.000.000)", lambda: ke_keuangan("/v1/tagihan-vendor", {
             "ref": f"CDN-{periode}", "vendor": "CDN Simulasi", "periode": periode, "jumlah": 45000000}))
     if peran == "hrm":
         AKSI["gaji"] = ("Kirim penggajian Desember (Rp312.180.000)", lambda: ke_keuangan("/v1/penggajian", {
             "ref": f"GAJI-{periode}", "periode": periode, "jumlah_karyawan": 22, "jumlah": sum(GAJI_DIVISI.values()),
-            "rincian_divisi": [{"divisi": k, "jumlah": v} for k, v in GAJI_DIVISI.items()]}))
+            "rincian_divisi": [{"divisi": k, "jumlah": v} for k, v in GAJI_DIVISI.items()],
+            "rincian_pegawai": [{"id_pegawai": k["karyawan_id"], "nama": k["nama"], "divisi": k["divisi_id"],
+                                 "gaji_pokok": k["gaji_pokok"], "tunjangan": k["tunjangan"], "potongan": 0,
+                                 "total": k["gaji_pokok"] + k["tunjangan"]} for k in KARYAWAN] or None}))
 
     @app.post("/mock/aksi/<kode>")
     def aksi(kode):
@@ -215,7 +275,7 @@ pre{margin:0;white-space:pre-wrap;font:11.5px ui-monospace,Menlo,monospace;max-h
   </div>
   <div class="card" style="margin-top:12px"><h2>Kiriman {{ peran|upper }} ke Keuangan</h2>
     <table><tr><th>Waktu</th><th>Endpoint</th><th>Respons Keuangan</th><th>Status</th></tr>
-    {% for m in st.kirim[:30] %}<tr><td>{{ m.waktu }}</td><td><code>POST {{ m.path }}</code></td><td><pre>{{ j(m.resp) }}</pre></td><td class="sc s{{ (m.status|string)[0] }}">{{ m.status }}</td></tr>
+    {% for m in st.kirim[:30] %}<tr><td>{{ m.waktu }}</td><td><code>{{ m.metode or 'POST' }} {{ m.path }}</code></td><td><pre>{{ j(m.resp) }}</pre></td><td class="sc s{{ (m.status|string)[0] }}">{{ m.status }}</td></tr>
     {% else %}<tr><td colspan="4" style="color:#6b7280">Belum ada.</td></tr>{% endfor %}</table>
   </div>
 </div>

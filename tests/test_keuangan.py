@@ -4,7 +4,8 @@
 """
 import time
 
-from conftest import PERIODE, gaji_body, invoice_body, royalti_body, vendor_body
+from conftest import (PEGAWAI, PERIODE, gaji_body, invoice_body, lisensi_body, royalti_body, royalti_scm_body,
+                      vendor_body)
 
 
 def neraca_saldo(client, tok):
@@ -190,7 +191,7 @@ def test_skenario_lengkap_cocok_dengan_proposal(client, tok):
 
     lr = client.get(f"/v1/laporan/laba-rugi?periode={PERIODE}", headers=tok("crm")).json
     assert lr == {"periode": PERIODE, "pendapatan": 86990,
-                  "beban": {"royalti": 913800, "gaji": 312180000, "cdn": 45000000},
+                  "beban": {"royalti": 913800, "gaji": 312180000, "cdn": 45000000, "lisensi": 0},
                   "total_beban": 358093800, "laba_rugi": -358006810}
 
     for url in ["/ui/api/invoice/INV-2026-0001/bayar", f"/ui/api/utang/ROY-{PERIODE}-LBL-001/bayar",
@@ -241,8 +242,11 @@ def test_log_mencatat_masuk_dan_keluar(client, tok, app):
 def test_halaman_ui_terbuka(client, tok):
     client.post("/v1/invoice", json=invoice_body(), headers=tok("crm"))
     client.post("/v1/royalti", json=royalti_body(), headers=tok("scm"))
+    client.post("/v1/pembelian-lisensi", json=lisensi_body(), headers=tok("scm"))
+    client.post("/v1/penggajian", json=gaji_body(rincian_pegawai=PEGAWAI), headers=tok("hrm"))
     for url in ["/ui/", "/ui/invoice", "/ui/invoice/INV-2026-0001", "/ui/utang/royalti", "/ui/utang/gaji",
-                "/ui/utang/vendor", f"/ui/utang/detail/ROY-{PERIODE}-LBL-001", "/ui/jurnal", "/ui/buku-besar?akun=1-201",
+                "/ui/utang/vendor", "/ui/utang/lisensi", f"/ui/utang/detail/ROY-{PERIODE}-LBL-001",
+                "/ui/utang/detail/BLI-0001", f"/ui/utang/detail/GAJI-{PERIODE}", "/ui/jurnal", "/ui/buku-besar?akun=1-201",
                 "/ui/log", "/ui/api-docs"] + [f"/ui/laporan?tab={t}" for t in
                                               ["laba-rugi", "neraca-saldo", "neraca", "arus-kas", "umur-piutang"]]:
         assert client.get(url).status_code == 200, url
@@ -253,3 +257,103 @@ def test_indikator_koneksi(client, mitra):
     mitra.mati.add("hrm")
     r = {h["mitra"]: h["ok"] for h in client.get("/ui/api/koneksi").json}
     assert r == {"crm": True, "scm": True, "hrm": False}
+
+
+# ------------------------------------------------------------------ integrasi SCM (repo scm_spotify)
+SCM_TETAP = {"Authorization": "Bearer s-scm"}  # SCM memakai token tetap KEUANGAN_API_TOKEN, tanpa /oauth/token
+
+
+def test_scm_boleh_token_tetap(client):
+    r = client.post("/v1/royalti", json=royalti_scm_body(), headers=SCM_TETAP)
+    assert r.status_code == 201, r.json
+    assert r.json["id_tagihan"] == "ROY-0001"  # field yang dibaca SCM sebagai nomor tagihan
+    assert client.post("/v1/pembelian-lisensi", json=lisensi_body(), headers={"X-API-Key": "s-scm"}).status_code == 201
+    assert client.post("/v1/royalti", json=royalti_scm_body(id_royalti="ROY-9"), headers={"Authorization": "Bearer salah"}).status_code == 401
+    # token tetap tetap terikat ke client: secret CRM tidak boleh mengirim royalti
+    assert client.post("/v1/royalti", json=royalti_scm_body(id_royalti="ROY-9"), headers={"Authorization": "Bearer s-crm"}).status_code == 401
+    assert client.get("/health").status_code == 200
+
+
+def test_royalti_format_scm_dibayar_tanpa_ambil_rekening(client, mitra):
+    client.post("/v1/royalti", json=royalti_scm_body(), headers=SCM_TETAP)
+    dup = client.post("/v1/royalti", json=royalti_scm_body(), headers=SCM_TETAP)
+    assert dup.status_code == 409 and dup.json["id_tagihan"] == "ROY-0001"
+    salah = royalti_scm_body(id_royalti="ROY-0002", total_royalti=999.0)
+    assert client.post("/v1/royalti", json=salah, headers=SCM_TETAP).status_code == 400
+    b = client.post("/ui/api/utang/ROY-0001/bayar").json
+    assert b["status"] == "dibayar" and b["rekening_tujuan"] == "BCA 1234567890 a.n. PT Nusantara Records"
+    assert not mitra.ke("scm", "/v1/pemasok/")  # rekening sudah ada di tagihan
+    assert not mitra.ke("scm", "/oauth/token")  # SCM tidak punya OAuth
+    host, metode, path, body, headers = mitra.ke("scm", "/v1/royalti/ROY-0001/status")[-1]
+    assert metode == "PUT" and body["status"] == "dibayar" and body["referensi_pembayaran"] == b["pembayaran_id"]
+    assert body["tanggal_bayar"] and headers["Authorization"] == "Bearer x" and headers["X-API-Key"] == "x"
+
+
+def test_rekening_dari_respons_scm_bersarang(client, tok):
+    client.post("/v1/royalti", json=royalti_body(), headers=tok("scm"))  # format lama: tanpa rekening
+    rek = client.get(f"/ui/api/utang/ROY-{PERIODE}-LBL-001/rekening").json
+    assert rek["rekening"] == "Bank Simulasi 1100000001 a.n. PT Nada Records"
+
+
+def test_pembelian_lisensi(client, tok, mitra):
+    assert client.post("/v1/pembelian-lisensi", json=lisensi_body(nominal=0), headers=SCM_TETAP).status_code == 400
+    assert client.post("/v1/pembelian-lisensi", json=lisensi_body(pemasok="LBL-003"), headers=SCM_TETAP).status_code == 400
+    assert client.post("/v1/pembelian-lisensi", json=lisensi_body(), headers=tok("hrm")).status_code == 401
+    r = client.post("/v1/pembelian-lisensi", json=lisensi_body(), headers=SCM_TETAP)
+    assert r.status_code == 201 and r.json["id_tagihan"] == "BLI-0001"
+    lr = client.get(f"/v1/laporan/laba-rugi?periode={PERIODE}", headers=tok("crm")).json
+    assert lr["beban"]["lisensi"] == 15_000_000
+    b = client.post("/ui/api/utang/BLI-0001/bayar").json
+    assert b["status"] == "dibayar" and "0987654321" in b["rekening_tujuan"] and b["panggilan"]["ok"]
+    assert mitra.ke("scm", "/v1/pembelian-lisensi/BLI-0001/status")[-1][3]["status"] == "dibayar"
+    ns = neraca_saldo(client, tok)
+    assert ns["seimbang"]
+    kas = next(a for a in ns["akun"] if a["kode"] == "1-101")
+    assert kas["debit"] == 2_000_000_000 - 15_000_000
+    ak = client.get(f"/v1/laporan/arus-kas?periode={PERIODE}", headers=tok("crm")).json
+    assert any("lisensi" in str(x).lower() for x in ak.values())
+
+
+def test_gaji_per_pegawai_untuk_scm(client, tok):
+    salah = [dict(PEGAWAI[0], total=1), *PEGAWAI[1:]]
+    assert client.post("/v1/penggajian", json=gaji_body(rincian_pegawai=salah), headers=tok("hrm")).status_code == 400
+    kurang = PEGAWAI[:2]
+    assert client.post("/v1/penggajian", json=gaji_body(rincian_pegawai=kurang), headers=tok("hrm")).status_code == 400
+    assert client.post("/v1/penggajian", json=gaji_body(rincian_pegawai=PEGAWAI), headers=tok("hrm")).status_code == 201
+
+    assert client.get("/v1/gaji", headers=SCM_TETAP).status_code == 400
+    assert client.get("/v1/gaji?id_pegawai=EMP-002", headers=tok("crm")).status_code == 401
+    r = client.get("/v1/gaji?id_pegawai=EMP-002", headers=SCM_TETAP).json
+    assert r["total"] == 1
+    slip = r["data"][0]
+    assert slip["periode"] == PERIODE and slip["total"] == 9_080_000 and slip["status_bayar"] == "belum dibayar"
+    client.post(f"/ui/api/utang/GAJI-{PERIODE}/bayar")
+    assert client.get("/v1/gaji?id_pegawai=EMP-002", headers=SCM_TETAP).json["data"][0]["status_bayar"] == "dibayar"
+    assert client.get("/v1/gaji?id_pegawai=EMP-999", headers=SCM_TETAP).json == {"id_pegawai": "EMP-999", "total": 0, "data": []}
+
+
+def test_database_lama_dimigrasi(tmp_path, mitra):
+    """Database sebelum revisi SCM (CHECK jenis tanpa 'lisensi') diperbarui tanpa kehilangan data."""
+    import sqlite3
+    from keuangan import create_app
+    from keuangan.db import SKEMA
+    lama = (SKEMA.replace(",'lisensi'", "").replace("    rekening_tujuan TEXT,\n    status", "    status"))
+    db = tmp_path / "lama.db"
+    c = sqlite3.connect(db)
+    c.executescript(lama)
+    c.execute("INSERT INTO utang (utang_id, jenis, pengirim, ref, pihak_id, nama_pihak, periode, jumlah, status, dibuat_pada) "
+              "VALUES ('ROY-L', 'royalti', 'scm', 'ROY-L', 'LBL-001', 'Lama', '2026-12', 1000, 'menunggu_bayar', '2026-12-01')")
+    c.execute("INSERT INTO utang_rincian (utang_id, kode, subtotal) VALUES ('ROY-L', 'TRK-1', 1000)")
+    c.commit()
+    assert "'lisensi'" not in c.execute("SELECT sql FROM sqlite_master WHERE name='utang'").fetchone()[0]
+    c.close()
+    app = create_app({"DATABASE": str(db), "KLIEN_MASUK": {"scm": "s-scm", "crm": "s-crm"},
+                      "MITRA": {m: {"base_url": f"http://{m}.test", "client_secret": "x"} for m in ("crm", "scm", "hrm")}})
+    cl = app.test_client()
+    assert cl.post("/v1/pembelian-lisensi", json=lisensi_body(), headers=SCM_TETAP).status_code == 201
+    c = sqlite3.connect(db)
+    assert c.execute("SELECT COUNT(*) FROM utang").fetchone()[0] == 2
+    assert c.execute("SELECT COUNT(*) FROM utang_rincian WHERE utang_id = 'ROY-L'").fetchone()[0] == 1
+    assert c.execute("SELECT COUNT(*) FROM akun WHERE kode IN ('2-104', '5-104')").fetchone()[0] == 2
+    assert c.execute("PRAGMA foreign_key_check").fetchall() == []
+    c.close()

@@ -21,6 +21,7 @@ JENIS_UTANG = {
     "royalti": {"judul": "Utang Royalti", "asal": "SCM", "pihak": "Pemasok", "tombol": "Bayar royalti"},
     "gaji": {"judul": "Utang Gaji", "asal": "HRM", "pihak": "Penerima", "tombol": "Bayar gaji"},
     "vendor": {"judul": "Utang Vendor", "asal": "SCM", "pihak": "Vendor", "tombol": "Bayar vendor"},
+    "lisensi": {"judul": "Utang Lisensi", "asal": "SCM", "pihak": "Pemasok", "tombol": "Bayar lisensi"},
 }
 
 
@@ -139,7 +140,7 @@ def _periode():
 
 
 # ------------------------------------------------------------------ halaman
-ASAL_UTANG = {"royalti": "scm", "gaji": "hrm", "vendor": "scm"}
+ASAL_UTANG = {"royalti": "scm", "gaji": "hrm", "vendor": "scm", "lisensi": "scm"}
 
 
 def _aktivitas_harian(db, per):
@@ -169,6 +170,7 @@ def _prioritas(db):
             "total": inv[1], "satuan": "lunas", "tanggal": tempo, "href": "/ui/invoice?status=belum_bayar"}]
     for jenis, judul, ket in [("royalti", "Royalti pemasok", "Bayar ke rekening pemasok dari SCM."),
                               ("gaji", "Penggajian", "Gaji karyawan dari HRM."),
+                              ("lisensi", "Pembelian lisensi", "Biaya kontrak lisensi hasil negosiasi SCM."),
                               ("vendor", "Tagihan vendor", "Biaya CDN/cloud dari SCM.")]:
         s = dua("SELECT SUM(status = 'dibayar'), COUNT(*) FROM utang WHERE jenis = ?", jenis)
         out.append({"judul": judul, "ket": ket, "selesai": s[0], "total": s[1], "satuan": "dibayar",
@@ -186,7 +188,7 @@ def _dokumen(db, tab):
             "href": url_for("ui.detail_invoice", invoice_id=r["invoice_id"])}
            for r in db.execute("SELECT * FROM invoice ORDER BY invoice_id DESC")]
     ut = [{"jenis": JENIS_UTANG[r["jenis"]]["judul"], "asal": ASAL_UTANG[r["jenis"]], "id": r["utang_id"],
-           "pihak": r["nama_pihak"], "sub": r["pihak_id"] if r["jenis"] == "royalti" else r["periode"],
+           "pihak": r["nama_pihak"], "sub": r["pihak_id"] if r["jenis"] in ("royalti", "lisensi") else r["periode"],
            "ket": r["keterangan"] or "", "tanggal": r["dibuat_pada"], "jumlah": r["jumlah"], "status": r["status"],
            "masuk": False, "href": url_for("ui.detail_utang", utang_id=r["utang_id"])}
           for r in db.execute("SELECT * FROM utang ORDER BY dibuat_pada DESC, utang_id DESC")]
@@ -289,8 +291,9 @@ def detail_utang(utang_id):
         abort(404)
     pay = db.execute("SELECT * FROM pembayaran WHERE dokumen_id = ?", (utang_id,)).fetchone()
     rincian = db.execute("SELECT * FROM utang_rincian WHERE utang_id = ? ORDER BY id", (utang_id,)).fetchall()
+    pegawai = db.execute("SELECT * FROM gaji_pegawai WHERE utang_id = ? ORDER BY divisi, id_pegawai", (utang_id,)).fetchall()
     antre = db.execute("SELECT * FROM panggilan_keluar WHERE path LIKE ? ORDER BY id DESC", (f"%/{utang_id}/%",)).fetchall()
-    return render_template("utang_detail.html", u=u, info=JENIS_UTANG[u["jenis"]], pay=pay, rincian=rincian, antre=antre,
+    return render_template("utang_detail.html", u=u, info=JENIS_UTANG[u["jenis"]], pay=pay, rincian=rincian, pegawai=pegawai, antre=antre,
                            jurnal=_jurnal_terkait(db, [utang_id, pay["pembayaran_id"] if pay else None]))
 
 
@@ -383,10 +386,13 @@ def aksi_rekening(utang_id):
     u = db.execute("SELECT * FROM utang WHERE utang_id = ?", (utang_id,)).fetchone()
     if u is None:
         return jsonify({"error": "utang tidak ditemukan"}), 404
+    if u["rekening_tujuan"] and not request.args.get("segar"):
+        return jsonify({"rekening": u["rekening_tujuan"], "sumber": "tagihan SCM"})
     rek, err = layanan.ambil_rekening(db, u)
     if rek is None:
         return jsonify({"error": err}), 502
-    return jsonify({"rekening": rek})
+    db.execute("UPDATE utang SET rekening_tujuan = ? WHERE utang_id = ?", (rek, utang_id))
+    return jsonify({"rekening": rek, "sumber": "GET /v1/pemasok"})
 
 
 @bp.post("/api/utang/<utang_id>/bayar")

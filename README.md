@@ -11,8 +11,8 @@ Spotify dalam proyek ini dipecah menjadi empat sistem yang dibuat empat kelompok
 | Dari | Yang dikirim ke Keuangan | Yang dilakukan Keuangan | Panggilan balik |
 |---|---|---|---|
 | CRM | Tagihan langganan pelanggan (`POST /v1/invoice`) | Membuat invoice dan piutang, mencatat pendapatan | `PUT /v1/langganan/{id}/status` saat lunas atau lewat jatuh tempo |
-| SCM | Royalti label/pemasok (`POST /v1/royalti`) dan tagihan vendor CDN (`POST /v1/tagihan-vendor`) | Mencatat utang dan beban; saat bayar, mengambil rekening tujuan dari SCM | `PUT /v1/royalti/{id}/status` |
-| HRM | Penggajian bulanan per divisi (`POST /v1/penggajian`) | Mencatat utang dan beban gaji | `PUT /v1/penggajian/{id}/status` |
+| SCM | Royalti label/pemasok (`POST /v1/royalti`), biaya lisensi hasil negosiasi kontrak (`POST /v1/pembelian-lisensi`), dan tagihan vendor CDN (`POST /v1/tagihan-vendor`). SCM juga membaca slip gaji pegawai (`GET /v1/gaji?id_pegawai=`) | Mencatat utang dan beban; saat bayar memakai rekening pemasok yang dikirim SCM | `PUT /v1/royalti/{id}/status`, `PUT /v1/pembelian-lisensi/{id}/status` |
+| HRM | Penggajian bulanan per divisi, opsional dengan rincian per pegawai (`POST /v1/penggajian`) | Mencatat utang dan beban gaji; rincian per pegawai bisa dibaca SCM | `PUT /v1/penggajian/{id}/status` |
 | Siapa saja | Permintaan laporan (`GET /v1/laporan/...`) | Laba rugi, neraca, arus kas, umur piutang | – |
 
 Alur penggajian dengan HRM (Kelompok 10), sebagai contoh:
@@ -26,7 +26,7 @@ Alur penggajian dengan HRM (Kelompok 10), sebagai contoh:
 
 | Bagian | Isi |
 |---|---|
-| REST API `/v1` | Token OAuth (client credentials, 15 menit), invoice, royalti, penggajian, tagihan vendor, laporan, health, reset demo. Dokumentasi lengkap ada di halaman `/ui/api-docs`. |
+| REST API `/v1` | Token OAuth (client credentials, 15 menit) atau token tetap untuk SCM (`Authorization: Bearer <secret>` / `X-API-Key`), invoice, royalti, pembelian lisensi, gaji per pegawai, penggajian, tagihan vendor, laporan, health, reset demo. Dokumentasi lengkap ada di halaman `/ui/api-docs`. |
 | Hak akses per client | Tiap endpoint hanya boleh dipanggil client yang berhak, misalnya `/v1/penggajian` hanya `hrm` dan `/v1/invoice` hanya `crm`. |
 | Mesin jurnal | Jurnal dibuat otomatis dari pola di `keuangan/seed/keuangan.json`. Jurnal yang tidak seimbang ditolak. Dokumen, pembayaran, dan jurnal disimpan dalam satu transaksi database. |
 | Anti dobel | Pasangan (pengirim, `ref`) yang sama ditolak `409`, dijaga `UNIQUE` di database, sehingga tombol kirim ulang di sistem lain aman. |
@@ -38,7 +38,7 @@ Alur penggajian dengan HRM (Kelompok 10), sebagai contoh:
 
 ## Akuntansi
 
-Bagan akun berisi 10 akun (kas, piutang, utang royalti/gaji/vendor, modal, pendapatan langganan, beban royalti/gaji/CDN) dengan saldo awal kas Rp2 miliar. Pencatatan memakai basis akrual: beban diakui saat tagihan diterima, kas berubah saat dibayar.
+Bagan akun berisi 12 akun (kas, piutang, utang royalti/gaji/vendor/lisensi, modal, pendapatan langganan, beban royalti/gaji/CDN/lisensi) dengan saldo awal kas Rp2 miliar. Pencatatan memakai basis akrual: beban diakui saat tagihan diterima, kas berubah saat dibayar.
 
 Skenario lengkap di proposal menghasilkan pendapatan Rp86.990, beban Rp358.093.800, rugi Rp358.006.810, dan kas akhir Rp1.641.993.190. Angka ini juga diperiksa di uji otomatis.
 
@@ -56,7 +56,7 @@ Skenario lengkap di proposal menghasilkan pendapatan Rp86.990, beban Rp358.093.8
 ```
 keuangan/
   __init__.py      create_app, pemuatan config
-  db.py            skema 11 tabel SQLite, data awal, reset demo
+  db.py            skema 12 tabel SQLite, data awal, migrasi, reset demo
   jurnal.py        mesin jurnal dan penomoran (INV-2026-0001, PAY-..., JRN-...)
   layanan.py       aturan bisnis: validasi, invoice, utang, pembayaran, jatuh tempo
   laporan.py       laba rugi, neraca saldo, neraca, arus kas, umur piutang, buku besar

@@ -26,6 +26,11 @@
       "jenis": "kewajiban"
     },
     {
+      "kode": "2-104",
+      "nama": "Utang Lisensi",
+      "jenis": "kewajiban"
+    },
+    {
       "kode": "3-101",
       "nama": "Modal",
       "jenis": "ekuitas"
@@ -48,6 +53,11 @@
     {
       "kode": "5-103",
       "nama": "Beban CDN/Cloud",
+      "jenis": "beban"
+    },
+    {
+      "kode": "5-104",
+      "nama": "Beban Lisensi Konten",
       "jenis": "beban"
     }
   ],
@@ -91,6 +101,14 @@
     ],
     "tagihan_vendor_dibayar": [
       "D 2-103 Utang Vendor",
+      "K 1-101 Kas"
+    ],
+    "pembelian_lisensi_diterima": [
+      "D 5-104 Beban Lisensi Konten",
+      "K 2-104 Utang Lisensi"
+    ],
+    "pembelian_lisensi_dibayar": [
+      "D 2-104 Utang Lisensi",
       "K 1-101 Kas"
     ]
   },
