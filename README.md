@@ -33,6 +33,7 @@ Alur penggajian dengan HRM (Kelompok 10), sebagai contoh:
 | Tahan gangguan | Kalau sistem lain mati saat dipanggil balik, transaksi tetap tersimpan, panggilannya masuk antrean, dan ada tombol **Kirim ulang**. |
 | Fitur A · Umur piutang | Tombol **Cek jatuh tempo** menandai invoice yang terlambat dan meminta CRM menangguhkan langganannya. |
 | Fitur B · Laporan | Buku besar, neraca saldo, neraca, dan arus kas metode langsung, semuanya dihitung dari jurnal dan saling dicek silang. |
+| Login `/login` | Tampilan web dikunci login (default `admin` / `admin123`, bisa diganti di `login` pada `config.json`). API `/v1` tetap memakai token, tidak butuh login. |
 | Tampilan web `/ui` | Ringkasan, invoice, utang royalti/gaji/vendor, jurnal, buku besar, laporan, log API langsung, lampu koneksi CRM/SCM/HRM, dan reset data demo. |
 | Server tiruan | `mock/mock_mitra.py` meniru CRM, SCM, atau HRM selama kelompok lain belum siap, lengkap dengan tombol untuk mematikannya. |
 

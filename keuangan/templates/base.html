@@ -54,7 +54,10 @@
 
     <div class="me">
       <span class="avatar">K6<span class="dot ok"></span></span>
-      <span><b>Staf Keuangan</b><span>Data simulasi · FP UAS IAK</span></span>
+      <span><b>{{ session.get('user', 'admin')|capitalize }}</b><span>Staf Keuangan</span></span>
+      <form method="post" action="{{ url_for('auth.logout') }}" class="me-out">
+        <button class="icon-btn" title="Keluar" aria-label="Keluar"><svg class="i i-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg></button>
+      </form>
     </div>
   </aside>
 
@@ -67,6 +70,9 @@
       <span class="pill-chip">{{ icon('calendar', 'i-sm') }}{{ PERIODE|periode_nama }}</span>
       <a class="icon-btn" href="{{ url_for('ui.api_docs') }}" title="Dokumentasi API" aria-label="Dokumentasi API">{{ icon('code') }}</a>
       <a class="icon-btn" href="{{ url_for('ui.log') }}" title="{{ JUMLAH_GAGAL ~ ' panggilan gagal' if JUMLAH_GAGAL else 'Tidak ada panggilan gagal' }}" aria-label="Notifikasi panggilan gagal">{{ icon('bell') }}{% if JUMLAH_GAGAL %}<span class="badge-dot"></span>{% endif %}</a>
+      <form method="post" action="{{ url_for('auth.logout') }}" class="top-out">
+        <button class="icon-btn" title="Keluar" aria-label="Keluar"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5M21 12H9"/></svg></button>
+      </form>
       <button class="btn btn-ghost-danger" data-aksi="reset">{{ icon('refresh', 'i-sm') }}Reset data demo</button>
     </header>
     <main class="content">

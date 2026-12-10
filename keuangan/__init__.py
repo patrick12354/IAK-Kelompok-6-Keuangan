@@ -35,10 +35,16 @@ def create_app(overrides=None):
         KLIEN_MASUK=cfg.get("klien_masuk", {}),
         MITRA=cfg.get("mitra", {}),
         CONFIG_FILE=str(path),
+        LOGIN=cfg.get("login") or None,
         JSON_SORT_KEYS=False,
     )
     if overrides:
         app.config.update(overrides)
+    from datetime import timedelta
+    from .auth import secret_key
+    app.secret_key = os.environ.get("KEUANGAN_SECRET_KEY") or secret_key(app.instance_path)
+    app.config.setdefault("PERMANENT_SESSION_LIFETIME", timedelta(days=7))
+    app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
     app.json.sort_keys = False
     app.json.ensure_ascii = False
 
@@ -50,7 +56,8 @@ def create_app(overrides=None):
         conn.close()
     app.teardown_appcontext(dbmod.close_db)
 
-    from . import api, ui
+    from . import api, auth, ui
+    app.register_blueprint(auth.bp)
     app.register_blueprint(api.bp)
     app.register_blueprint(ui.bp)
 

@@ -69,6 +69,7 @@
       headers: { "Content-Type": "application/json" },
       body: opsi.body ? JSON.stringify(opsi.body) : undefined,
     });
+    if (r.status === 401) { location.href = "/login?next=" + encodeURIComponent(location.pathname + location.search); return new Promise(() => {}); }
     let data = {};
     try { data = await r.json(); } catch (_) { /* respons kosong */ }
     return { ok: r.ok, status: r.status, data };

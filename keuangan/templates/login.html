@@ -1,0 +1,154 @@
+{% from "_macros.html" import logo %}
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Masuk · Spotify Keuangan</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><circle cx='12' cy='12' r='12' fill='%231DB954'/><g fill='none' stroke='%23121212' stroke-linecap='round'><path d='M6.2 9.2c3.8-1.2 8.3-.9 11.6 1.1' stroke-width='1.9'/><path d='M6.9 12.5c3.1-.9 6.8-.6 9.4 1' stroke-width='1.65'/><path d='M7.5 15.6c2.5-.7 5.3-.4 7.4.8' stroke-width='1.4'/></g></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+  <style>
+    :root {
+      --green: #1db954; --green-hover: #1ed760; --green-ink: #0f7a36;
+      --ink: #121212; --ink-2: #3f3f46; --muted: #71717a; --faint: #a1a1aa;
+      --line: #e7e5df; --bg: #faf9f6; --card: #f3f2ee; --field: #ffffff;
+      --red: #c2261d; --red-soft: #fff1f0; --red-line: #ffd2cc;
+      --ease-out: cubic-bezier(.23, 1, .32, 1);
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0; background: var(--bg); color: var(--ink);
+      font: 15px/1.5 Figtree, system-ui, -apple-system, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    .page { min-height: 100%; display: grid; grid-template-columns: 1.1fr 1fr; gap: 24px; padding: 24px; }
+
+    /* ---------- kiri: form ---------- */
+    .left { display: flex; flex-direction: column; padding: 4px 32px 8px; }
+    .brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); }
+    .brand b { font-size: 21px; font-weight: 700; letter-spacing: -.03em; }
+    .brand span { font-size: 12px; color: var(--muted); display: block; line-height: 1.1; }
+    .center { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 48px 0; }
+    h1 {
+      font-weight: 700;
+      font-size: clamp(38px, 4.6vw, 60px); line-height: 1.05; letter-spacing: -.045em;
+      margin: 0 0 36px; text-align: center; text-wrap: balance;
+    }
+
+    .card {
+      width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line);
+      border-radius: 24px; padding: 28px;
+    }
+    label { display: block; font-size: 13px; font-weight: 600; color: var(--ink-2); margin: 0 0 6px; }
+    .field { position: relative; margin-bottom: 14px; }
+    input[type=text], input[type=password] {
+      width: 100%; height: 48px; padding: 0 16px; border-radius: 12px;
+      border: 1px solid var(--line); background: var(--field); color: var(--ink);
+      font: inherit; font-size: 16px; outline: none;
+      transition: border-color 150ms ease, box-shadow 150ms ease;
+    }
+    input::placeholder { color: var(--faint); }
+    input:focus { border-color: var(--green); box-shadow: 0 0 0 4px rgba(29, 185, 84, .15); }
+    .field.has-toggle input { padding-right: 52px; }
+    .toggle {
+      position: absolute; right: 6px; bottom: 6px; width: 36px; height: 36px; border: 0; border-radius: 8px;
+      background: transparent; color: var(--muted); cursor: pointer; display: grid; place-items: center;
+    }
+    .toggle:hover { background: #f2f2ef; color: var(--ink); }
+    .toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .toggle .off { display: none; }
+    .toggle[aria-pressed=true] .on { display: none; }
+    .toggle[aria-pressed=true] .off { display: block; }
+
+    .row { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 20px; font-size: 13.5px; color: var(--ink-2); }
+    .check { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-weight: 500; margin: 0; }
+    .check input { width: 16px; height: 16px; accent-color: var(--green); margin: 0; }
+
+    .btn {
+      width: 100%; height: 48px; border: 0; border-radius: 12px; cursor: pointer;
+      background: var(--ink); color: #fff; font: inherit; font-size: 15.5px; font-weight: 600;
+      transition: background-color 150ms ease, transform 160ms var(--ease-out);
+    }
+    .btn:hover { background: #2a2a2a; }
+    .btn:active { transform: scale(.98); }
+    .btn:focus-visible { outline: 3px solid rgba(29, 185, 84, .5); outline-offset: 2px; }
+
+    .error {
+      display: flex; gap: 8px; align-items: center; margin: 0 0 16px; padding: 10px 12px; border-radius: 12px;
+      background: var(--red-soft); border: 1px solid var(--red-line); color: var(--red); font-size: 13.5px; font-weight: 500;
+    }
+
+    .foot { font-size: 12px; color: var(--faint); text-align: center; }
+
+    /* ---------- kanan: foto ---------- */
+    .right {
+      position: relative; border-radius: 28px; overflow: hidden; min-height: 560px;
+      background: #ece8df url("{{ url_for('ui.static', filename='img/login-hero.jpg') }}") 56% center / cover no-repeat;
+    }
+    @media (max-width: 900px) {
+      .page { grid-template-columns: 1fr; padding: 16px; }
+      .left { padding: 4px 4px 8px; }
+      .right { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  </style>
+</head>
+<body>
+<div class="page">
+  <section class="left">
+    <a class="brand" href="{{ url_for('auth.login') }}">
+      {{ logo(34) }}
+      <span><b>Keuangan</b><span>Spotify · Kelompok UAS 6</span></span>
+    </a>
+
+    <div class="center">
+      <h1>Keuangan</h1>
+
+      <form class="card" method="post" action="{{ url_for('auth.login') }}" novalidate>
+        <input type="hidden" name="next" value="{{ next }}">
+        {% if error %}
+          <div class="error" role="alert">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
+            {{ error }}
+          </div>
+        {% endif %}
+        <div class="field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" placeholder="Masukkan username" value="{{ username }}"
+                 autocomplete="username" autocapitalize="none" spellcheck="false" required {{ 'autofocus' if not username }}>
+        </div>
+        <div class="field has-toggle">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" placeholder="Masukkan password"
+                 autocomplete="current-password" required {{ 'autofocus' if username }}>
+          <button type="button" class="toggle" aria-label="Tampilkan password" aria-pressed="false">
+            <svg class="on" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <svg class="off" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c6.5 0 10 7 10 7a13.2 13.2 0 0 1-1.67 2.68M6.61 6.61A13.5 13.5 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.39-1.61M2 2l20 20M14.12 14.12a3 3 0 1 1-4.24-4.24"/></svg>
+          </button>
+        </div>
+        <div class="row">
+          <label class="check"><input type="checkbox" name="ingat" value="1" checked> Ingat saya 7 hari</label>
+        </div>
+        <button class="btn" type="submit">Masuk</button>
+      </form>
+
+    </div>
+
+    <p class="foot">Kelompok 6 · Final Project UAS Integrasi Aplikasi Korporasi 2026</p>
+  </section>
+
+  <aside class="right" role="img" aria-label="Orang menaiki tangga granit menuju gedung kantor"></aside>
+</div>
+<script>
+  document.querySelector(".toggle").addEventListener("click", (e) => {
+    const b = e.currentTarget, inp = document.getElementById("password"), show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    b.setAttribute("aria-pressed", show);
+    b.setAttribute("aria-label", show ? "Sembunyikan password" : "Tampilkan password");
+  });
+</script>
+</body>
+</html>

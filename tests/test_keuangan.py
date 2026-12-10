@@ -357,3 +357,22 @@ def test_database_lama_dimigrasi(tmp_path, mitra):
     assert c.execute("SELECT COUNT(*) FROM akun WHERE kode IN ('2-104', '5-104')").fetchone()[0] == 2
     assert c.execute("PRAGMA foreign_key_check").fetchall() == []
     c.close()
+
+
+# ------------------------------------------------------------------ login tampilan web
+def test_login_wajib_untuk_ui_tapi_tidak_untuk_api(app):
+    c = app.test_client()
+    r = c.get("/ui/jurnal")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]
+    assert c.post("/ui/api/jatuh-tempo").status_code == 401
+    assert c.get("/v1/health").status_code == 200  # API kelompok lain tetap pakai token, bukan login
+
+
+def test_login_admin_dan_logout(app):
+    c = app.test_client()
+    assert c.post("/login", data={"username": "admin", "password": "salah"}).status_code == 401
+    r = c.post("/login", data={"username": "admin", "password": "admin123", "next": "/ui/jurnal"})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/ui/jurnal")
+    assert c.get("/ui/jurnal").status_code == 200
+    c.post("/logout")
+    assert c.get("/ui/jurnal").status_code == 302

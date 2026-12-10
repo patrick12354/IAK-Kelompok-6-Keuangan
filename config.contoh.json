@@ -2,6 +2,7 @@
   "_catatan": "Salin file ini menjadi config.json lalu ganti semua secret. config.json tidak ikut di-push (ada di .gitignore).",
   "periode_demo": "2026-12",
   "client_id_sendiri": "keuangan",
+  "login": { "_catatan": "Akun login tampilan web /ui.", "username": "admin", "password": "admin123" },
 
   "klien_masuk": {
     "_catatan": "Secret yang KITA buat untuk kelompok lain. Bisa ditukar token lewat POST /oauth/token, atau dipakai langsung sebagai Bearer/X-API-Key (SCM: isi sebagai KEUANGAN_API_TOKEN). Bagikan secara pribadi.",

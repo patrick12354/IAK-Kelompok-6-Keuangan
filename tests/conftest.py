@@ -78,7 +78,10 @@ def app(tmp_path, mitra):
 
 @pytest.fixture
 def client(app):
-    return app.test_client()
+    c = app.test_client()
+    with c.session_transaction() as s:  # tampilan /ui butuh login; uji lain langsung masuk
+        s["user"] = "admin"
+    return c
 
 
 @pytest.fixture

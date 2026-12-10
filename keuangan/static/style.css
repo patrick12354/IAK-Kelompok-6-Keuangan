@@ -123,6 +123,10 @@ svg.i-xs { width: 13px; height: 13px; }
 .avatar .dot { position: absolute; right: -1px; bottom: -1px; border: 2px solid #fff; }
 .me b { display: block; font-size: 13px; line-height: 1.2; }
 .me span { font-size: 11.5px; color: var(--muted); }
+.me-out { margin-left: auto; flex: none; }
+.me-out .icon-btn { width: 32px; height: 32px; }
+.top-out { display: none; }
+@media (max-width: 860px) { .top-out { display: block; } }
 
 /* ================= main / topbar ================= */
 .main { min-width: 0; display: flex; flex-direction: column; }
