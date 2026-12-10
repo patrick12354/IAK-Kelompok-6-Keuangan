@@ -51,7 +51,7 @@ jalankan() { # nama, perintah...
 }
 
 echo; echo "Menyalakan server..."
-jalankan server "$PY" run.py
+jalankan server env NGROK=0 "$PY" run.py
 for peran in $(cat "$RUN/mock" 2>/dev/null); do
   SECRET_MOCK=$("$PY" -c "import json,sys; print(json.load(open('config.json'))['klien_masuk'][sys.argv[1]])" "$peran")
   jalankan "mock-$peran" "$PY" mock/mock_mitra.py --peran "$peran" --secret "$SECRET_MOCK"

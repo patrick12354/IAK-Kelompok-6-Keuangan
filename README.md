@@ -70,7 +70,7 @@ skrip/setup.py       pengisian config.json dan ringkasan status
 tests/               pytest
 Nyalakan.command     menyalakan server, ngrok, dan server tiruan
 Matikan.command      mematikan semuanya
-run.py               titik masuk server (port 5100)
+run.py               titik masuk server (port 5100), sekalian menyalakan ngrok (NGROK=0 untuk mematikan)
 ```
 
 Alamat sistem lain dan semua secret disimpan di `config.json`, yang tidak ikut di-push.
