@@ -475,3 +475,19 @@ def test_api_pdf_dokumen_sendiri(client, tok, mitra):
     conn = sqlite3.connect(client.application.config["DATABASE"])
     resp = conn.execute("SELECT resp_body FROM log_api WHERE path LIKE '/v1/royalti/ROY-0001/pdf%'").fetchone()[0]
     assert '"file": "PDF"' in resp
+
+
+def test_slip_gaji_pdf_untuk_gaji_saya(client, tok, mitra):
+    client.post("/v1/penggajian", json=gaji_body(rincian_pegawai=PEGAWAI), headers=tok("hrm"))
+    for cid in ("scm", "hrm"):
+        r = client.get(f"/v1/gaji/pdf?id_pegawai=EMP-001&periode={PERIODE}", headers=tok(cid))
+        assert r.status_code == 200 and r.data[:5] == b"%PDF-"
+        assert f"slip-gaji-EMP-001-{PERIODE}.pdf" in r.headers["Content-Disposition"]
+    assert client.get("/v1/gaji/pdf?id_pegawai=EMP-001", headers=tok("scm")).status_code == 200  # periode terbaru
+    assert client.get("/v1/gaji/pdf?id_pegawai=EMP-001", headers=tok("crm")).status_code == 401
+    assert client.get("/v1/gaji/pdf", headers=tok("scm")).status_code == 400
+    assert client.get("/v1/gaji/pdf?id_pegawai=EMP-001&periode=2026-13", headers=tok("scm")).status_code == 400
+    assert client.get("/v1/gaji/pdf?id_pegawai=EMP-999", headers=tok("scm")).status_code == 404
+    client.post(f"/ui/api/utang/GAJI-{PERIODE}/bayar")
+    assert client.get(f"/ui/pdf/slip-gaji?id_pegawai=EMP-002&periode={PERIODE}").mimetype == "application/pdf"
+    assert "slip-gaji?id_pegawai=EMP-001" in client.get(f"/ui/utang/detail/GAJI-{PERIODE}").get_data(as_text=True)

@@ -143,6 +143,9 @@ svg.i-xs { width: 13px; height: 13px; }
   transition: background-color 150ms ease, transform 160ms var(--ease-out);
 }
 .icon-btn:active { transform: scale(.95); }
+.aksi-sel { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
+.icon-btn.pdf-btn { width: 32px; height: 32px; flex: none; }
+.num > .pdf-btn { margin-left: auto; }
 @media (hover: hover) and (pointer: fine) { .icon-btn:hover { background: var(--line-2); } }
 .icon-btn .badge-dot { position: absolute; top: 7px; right: 8px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); border: 2px solid #fff; }
 .content { padding: 18px 28px 40px; min-width: 0; }

@@ -43,7 +43,7 @@
           <td class="nowrap">{{ u.dibuat_pada|tgl }}</td>
           <td class="num"><b>{{ u.jumlah|rp }}</b></td>
           <td>{{ status_badge(u.status) }}</td>
-          <td class="num">
+          <td class="num"><div class="aksi-sel">
             {% if u.status == 'menunggu_bayar' %}
               {% if jenis in ('royalti', 'lisensi') %}
                 <a class="btn btn-sm btn-primary" href="{{ url_for('ui.detail_utang', utang_id=u.utang_id) }}">Cek rekening &amp; bayar</a>
@@ -51,7 +51,8 @@
                 <button class="btn btn-sm btn-primary" data-aksi="bayar-utang" data-id="{{ u.utang_id }}" data-jumlah="{{ u.jumlah|rp }}" data-nama="{{ u.nama_pihak }}" data-tujuan="{{ tujuan }}">{{ info.tombol }}</button>
               {% endif %}
             {% else %}<span class="small muted">{{ u.dibayar_pada|tgl }}</span>{% endif %}
-          </td>
+            <a class="icon-btn pdf-btn" href="{{ url_for('pdf.utang', utang_id=u.utang_id) }}" title="Unduh PDF {{ u.utang_id }}" aria-label="Unduh PDF {{ u.utang_id }}">{{ icon('download', 'i-sm') }}</a>
+          </div></td>
         </tr>
       {% endfor %}
       </tbody>

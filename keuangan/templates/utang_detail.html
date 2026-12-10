@@ -75,11 +75,12 @@
       <div class="card-h"><h2>Rincian per pegawai</h2><span class="spacer"></span><span class="small muted">dibaca SCM lewat <code>GET /v1/gaji</code></span></div>
       <div class="table-wrap">
         <table class="t">
-          <thead><tr><th>Pegawai</th><th>Divisi</th><th class="num">Gaji pokok</th><th class="num">Tunjangan</th><th class="num">Potongan</th><th class="num">Total</th></tr></thead>
+          <thead><tr><th>Pegawai</th><th>Divisi</th><th class="num">Gaji pokok</th><th class="num">Tunjangan</th><th class="num">Potongan</th><th class="num">Total</th><th class="num">Slip</th></tr></thead>
           <tbody>
           {% for p in pegawai %}
             <tr><td><b>{{ p.nama or p.id_pegawai }}</b> <span class="mono xs muted">{{ p.id_pegawai }}</span></td><td>{{ p.divisi or '-' }}</td>
-              <td class="num">{{ p.gaji_pokok|rp }}</td><td class="num">{{ p.tunjangan|rp }}</td><td class="num">{{ p.potongan|rp }}</td><td class="num"><b>{{ p.total|rp }}</b></td></tr>
+              <td class="num">{{ p.gaji_pokok|rp }}</td><td class="num">{{ p.tunjangan|rp }}</td><td class="num">{{ p.potongan|rp }}</td><td class="num"><b>{{ p.total|rp }}</b></td>
+              <td class="num"><a class="icon-btn pdf-btn" href="{{ url_for('pdf.slip_gaji', id_pegawai=p.id_pegawai, periode=u.periode) }}" title="Unduh slip gaji {{ p.id_pegawai }}" aria-label="Unduh slip gaji {{ p.id_pegawai }}">{{ icon('download', 'i-sm') }}</a></td></tr>
           {% endfor %}
           </tbody>
         </table>

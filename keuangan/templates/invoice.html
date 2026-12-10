@@ -48,11 +48,12 @@
           <td class="nowrap {{ 'neg' if i.status == 'lewat_jatuh_tempo' }}">{{ i.jatuh_tempo|tgl }}</td>
           <td class="num"><b>{{ i.jumlah|rp }}</b></td>
           <td>{{ status_badge(i.status) }}</td>
-          <td class="num">
+          <td class="num"><div class="aksi-sel">
             {% if i.status != 'lunas' %}
               <button class="btn btn-sm btn-primary" data-aksi="bayar-invoice" data-id="{{ i.invoice_id }}" data-jumlah="{{ i.jumlah|rp }}" data-nama="{{ i.nama_pelanggan }}">Bayar (simulasi)</button>
             {% else %}<span class="small muted">{{ i.dibayar_pada|tgl }}</span>{% endif %}
-          </td>
+            <a class="icon-btn pdf-btn" href="{{ url_for('pdf.invoice', invoice_id=i.invoice_id) }}" title="Unduh PDF {{ i.invoice_id }}" aria-label="Unduh PDF {{ i.invoice_id }}">{{ icon('download', 'i-sm') }}</a>
+          </div></td>
         </tr>
       {% endfor %}
       </tbody>

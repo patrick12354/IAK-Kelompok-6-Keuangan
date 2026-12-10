@@ -482,6 +482,54 @@ def pdf_utang(utang_id):
     return _render(f"{judul} {utang_id}", isi, f"{utang_id}.pdf")
 
 
+@bp.get("/slip-gaji")
+def slip_gaji():
+    hasil = pdf_slip_gaji(request.args.get("id_pegawai", ""), request.args.get("periode"))
+    if hasil is None:
+        abort(404)
+    return hasil
+
+
+def cari_slip(db, id_pegawai, periode=None):
+    """Baris gaji_pegawai + utang penggajiannya. Tanpa periode: periode terbaru."""
+    q = """SELECT g.*, u.periode, u.utang_id, u.status, u.dibayar_pada FROM gaji_pegawai g
+           JOIN utang u ON u.utang_id = g.utang_id WHERE g.id_pegawai = ?"""
+    args = [id_pegawai]
+    if periode:
+        q += " AND u.periode = ?"
+        args.append(periode)
+    return db.execute(q + " ORDER BY u.periode DESC LIMIT 1", args).fetchone()
+
+
+def pdf_slip_gaji(id_pegawai, periode=None):
+    """Slip gaji satu pegawai satu periode (dari rincian_pegawai HRM). None bila tidak ada.
+    Juga dipakai API GET /v1/gaji/pdf untuk menu Gaji Saya di SCM."""
+    db = get_db()
+    g = cari_slip(db, id_pegawai, periode)
+    if g is None:
+        return None
+    pay = db.execute("SELECT * FROM pembayaran WHERE dokumen_id = ?", (g["utang_id"],)).fetchone()
+    isi = _kepala_dokumen("Slip Gaji", f"{g['nama'] or g['id_pegawai']} · periode {periode_nama(g['periode'])}",
+                          g["status"])
+    isi += [_kotak_info([("NAMA", g["nama"] or "-"), ("ID PEGAWAI", g["id_pegawai"]), ("DIVISI", g["divisi"] or "-"),
+                         ("PERIODE", periode_nama(g["periode"]))]), Spacer(1, 14)]
+    data = [["Komponen", "Jumlah (Rp)"],
+            ["Gaji pokok", _angka(g["gaji_pokok"])],
+            ["Tunjangan (termasuk bonus KPI dari HRM)", _angka(g["tunjangan"])],
+            ["Potongan", _angka(-g["potongan"]) if g["potongan"] else "-"],
+            ["Total diterima", _angka(g["total"])]]
+    isi += [_tabel(data, [ISI - 45 * mm, 45 * mm], kanan=(1,), total_baris=(4,), zebra=False), Spacer(1, 12)]
+    if pay:
+        isi.append(_p(f"<b>Dibayar</b> {tgl(pay['tanggal'])} bersama penggajian {g['utang_id']} · bukti "
+                      f"{pay['pembayaran_id']} (transfer simulasi).", "teks"))
+    else:
+        isi.append(_p(f"<b>Belum dibayar.</b> Penggajian {g['utang_id']} sudah diterima Keuangan dan menunggu "
+                      "pembayaran.", "teks"))
+    isi += [Spacer(1, 6), _p("Slip dibuat dari rincian_pegawai yang dikirim HRM bersama penggajian.", "kecil")]
+    nama = f"slip-gaji-{g['id_pegawai']}-{g['periode']}.pdf"
+    return _render(f"Slip Gaji {g['id_pegawai']} {g['periode']}", isi, nama)
+
+
 @bp.get("/jurnal")
 def jurnal():
     db = get_db()

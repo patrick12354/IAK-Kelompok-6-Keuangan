@@ -22,6 +22,7 @@
         {{ ep('POST', '/v1/royalti', 'scm', 'Catat utang royalti (format SCM: id_royalti, pemasok, rincian, total_royalti)', '201 400 401 409') }}
         {{ ep('POST', '/v1/pembelian-lisensi', 'scm', 'Catat utang biaya lisensi hasil negosiasi kontrak', '201 400 401 409') }}
         {{ ep('GET', '/v1/gaji?id_pegawai=', 'scm, hrm', 'Slip gaji satu pegawai per periode (dari rincian_pegawai HRM)', '200 400 401') }}
+        {{ ep('GET', '/v1/gaji/pdf?id_pegawai=&periode=', 'scm, hrm', 'Unduh slip gaji pribadi (PDF) untuk menu Gaji Saya. periode opsional, default terbaru', '200 400 401 404') }}
         {{ ep('POST', '/v1/penggajian', 'hrm', 'Catat total gaji satu periode (+ rincian_pegawai opsional)', '201 400 401 409') }}
         {{ ep('POST', '/v1/tagihan-vendor', 'scm', 'Catat biaya CDN/cloud', '201 400 401 409') }}
         {{ ep('GET', '/v1/invoice/{id}/pdf', 'crm', 'Unduh invoice PDF (id = INV-… atau ref CRM). Setelah lunas memuat bukti bayar. Tambah ?lihat=1 untuk dibuka di browser', '200 401 404') }}

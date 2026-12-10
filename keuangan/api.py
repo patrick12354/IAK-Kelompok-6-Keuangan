@@ -214,6 +214,26 @@ def pdf_penggajian(utang_id):
     return _pdf_utang("gaji", utang_id)
 
 
+@bp.get("/v1/gaji/pdf")
+@butuh_token("scm", "hrm", "demo")
+def pdf_slip_gaji():
+    """Slip gaji pribadi untuk menu Gaji Saya di SCM. ?id_pegawai= wajib, ?periode= opsional (default terbaru)."""
+    from . import pdf
+    pid, per = (request.args.get("id_pegawai") or "").strip(), request.args.get("periode")
+    if not pid:
+        return err(400, "parameter id_pegawai wajib diisi, contoh /v1/gaji/pdf?id_pegawai=EMP-011&periode=2026-12")
+    if per:
+        try:
+            per = layanan.cek_periode(per)
+        except LayananError as e:
+            return jsonify(e.body()), e.status
+    hasil = pdf.pdf_slip_gaji(pid, per)
+    if hasil is None:
+        return err(404, f"slip gaji {pid}" + (f" periode {per}" if per else "") + " tidak ditemukan; "
+                   "pastikan HRM mengirim rincian_pegawai bersama penggajian")
+    return hasil
+
+
 @bp.post("/v1/royalti")
 @butuh_token("scm")
 def post_royalti():
