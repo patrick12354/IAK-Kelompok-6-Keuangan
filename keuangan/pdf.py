@@ -267,9 +267,7 @@ def _isi_laba_rugi(db, per):
     data.append(["", ("Laba" if lr["laba_rugi"] >= 0 else "Rugi") + f" periode {periode_nama(per)}",
                  _angka(lr["laba_rugi"])])
     return [_tabel(data, [24 * mm, ISI - 24 * mm - 42 * mm, 42 * mm], kanan=(2,),
-                   total_baris=(i_tp, i_tb, len(data) - 1), zebra=False),
-            Spacer(1, 6), _p("Basis akrual: pendapatan diakui saat invoice dibuat, beban diakui saat utang diterima "
-                             "dari SCM/HRM.", "kecil")]
+                   total_baris=(i_tp, i_tb, len(data) - 1), zebra=False)]
 
 
 def _isi_neraca_saldo(db, per):

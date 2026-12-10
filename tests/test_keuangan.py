@@ -429,3 +429,17 @@ def test_bayar_semua_utang_lanjut_walau_satu_gagal(client, tok, mitra):
     assert client.post("/ui/api/utang/ngawur/bayar-semua").status_code == 404
     for jenis in ("royalti", "gaji"):
         assert client.get(f"/ui/utang/{jenis}").status_code == 200
+
+
+def test_log_409_bukan_ditolak(client, tok):
+    client.post("/v1/invoice", json=invoice_body(), headers=tok("crm"))
+    assert client.post("/v1/invoice", json=invoice_body(), headers=tok("crm")).status_code == 409
+    lid = get_log_terakhir(client)
+    h = client.get(f"/ui/log?id={lid}").get_data(as_text=True)
+    assert "Sudah tercatat (anti dobel)" in h and "Keuangan menolak panggilan ini" not in h
+
+
+def get_log_terakhir(client):
+    import sqlite3
+    conn = sqlite3.connect(client.application.config["DATABASE"])
+    return conn.execute("SELECT MAX(id) FROM log_api WHERE status_code = 409").fetchone()[0]

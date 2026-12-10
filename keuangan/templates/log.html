@@ -44,6 +44,11 @@
             <div><div class="smart-t">{{ icon('check-circle', 'i-sm') }}Berhasil</div>
               <p>{{ 'Keuangan menerima dan memproses panggilan dari ' ~ m ~ '.' if masuk else m ~ ' menerima panggilan dari Keuangan.' }}</p></div>
           </div>
+        {% elif pilih.status_code == 409 %}
+          <div class="smart ok">
+            <div><div class="smart-t">{{ icon('check-circle', 'i-sm') }}Sudah tercatat (anti dobel)</div>
+              <p>{% if masuk %}Kiriman dengan <code>ref</code> yang sama sudah pernah diterima, jadi Keuangan tidak mencatatnya dua kali. Ini wajar saat {{ m }} mengirim ulang atau menekan tombol kirim lebih dari sekali; {{ m }} menganggap 409 sebagai terkirim.{% else %}{{ m }} sudah mencatat perubahan ini sebelumnya, jadi tidak ada yang diubah dua kali.{% endif %}</p></div>
+          </div>
         {% else %}
           <div class="smart">
             <div><div class="smart-t">{{ icon('alert', 'i-sm') }}{{ 'Ditolak' if pilih.status_code else 'Tidak ada jawaban' }}</div>
