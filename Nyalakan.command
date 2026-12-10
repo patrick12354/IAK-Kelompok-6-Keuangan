@@ -18,7 +18,7 @@ if [ ! -x .venv/bin/python ]; then
   python3 -m venv .venv || gagal "Gagal membuat .venv"
 fi
 PY=".venv/bin/python"
-"$PY" -c "import flask, requests" 2>/dev/null || {
+"$PY" -c "import flask, requests, reportlab" 2>/dev/null || {
   echo "Memasang paket..."; "$PY" -m pip install -q -r requirements.txt || gagal "Gagal memasang paket"; }
 
 # 2. ngrok

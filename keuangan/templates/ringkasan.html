@@ -2,6 +2,7 @@
 {% from "_macros.html" import icon, ring, status_badge, empty %}
 {% block title %}Ringkasan{% endblock %}
 {% block crumb %}<p class="crumb">Selamat datang kembali, Tim Keuangan</p>{% endblock %}
+{% block aksi_pdf %}<a class="btn btn-primary" href="{{ url_for('pdf.rekap') }}">{{ icon('download', 'i-sm') }}Unduh rekap buku (PDF)</a>{% endblock %}
 {% block content %}
 {% set selisih_kas = r.kas - saldo_awal %}
 

@@ -33,6 +33,7 @@ Alur penggajian dengan HRM (Kelompok 10), sebagai contoh:
 | Tahan gangguan | Kalau sistem lain mati saat dipanggil balik, transaksi tetap tersimpan, panggilannya masuk antrean, dan ada tombol **Kirim ulang**. |
 | Fitur A · Umur piutang | Tombol **Cek jatuh tempo** menandai invoice yang terlambat dan meminta CRM menangguhkan langganannya. |
 | Fitur B · Laporan | Buku besar, neraca saldo, neraca, dan arus kas metode langsung, semuanya dihitung dari jurnal dan saling dicek silang. |
+| Unduh PDF | Invoice, voucher/bukti bayar utang (royalti, lisensi, gaji per pegawai, vendor), jurnal umum, buku besar, lima laporan, dan **rekap buku keuangan** satu periode (ringkasan, laporan, daftar dokumen, jurnal, buku besar). Tombolnya ada di pojok kanan atas tiap halaman; dibuat di server dengan `reportlab`. |
 | Login `/login` | Tampilan web dikunci login (default `admin` / `admin123`, bisa diganti di `login` pada `config.json`). API `/v1` tetap memakai token, tidak butuh login. |
 | Tampilan web `/ui` | Ringkasan, invoice, utang royalti/gaji/vendor, jurnal, buku besar, laporan, log API langsung, lampu koneksi CRM/SCM/HRM, dan reset data demo. |
 | Server tiruan | `mock/mock_mitra.py` meniru CRM, SCM, atau HRM selama kelompok lain belum siap, lengkap dengan tombol untuk mematikannya. |
@@ -47,6 +48,7 @@ Skenario lengkap di proposal menghasilkan pendapatan Rp86.990, beban Rp358.093.8
 
 - Python 3 dan Flask, dengan blueprint terpisah untuk API dan tampilan.
 - SQLite dengan mode WAL; transaksi `BEGIN IMMEDIATE` mencegah pembayaran ganda.
+- `reportlab` untuk membuat PDF di server.
 - `requests` untuk memanggil sistem lain: token disimpan per sistem, diminta ulang saat `401`, timeout 5 detik, dan header `ngrok-skip-browser-warning`.
 - Tampilan Jinja dengan CSS dan JavaScript buatan sendiri, bergaya Spotify.
 - `pytest` untuk 21 uji otomatis, termasuk sistem lain yang mati lalu dikirim ulang.
@@ -64,6 +66,8 @@ keuangan/
   klien_keluar.py  client ke CRM/SCM/HRM: token, timeout, antrean kirim ulang, log
   api.py           /oauth/token dan /v1/... + log panggilan masuk
   ui.py            halaman /ui dan aksi tombol /ui/api/...
+  pdf.py           unduh PDF /ui/pdf/... (invoice, utang, jurnal, buku besar, laporan, rekap)
+  auth.py          login tampilan web
   templates/, static/
   seed/keuangan.json
 mock/mock_mitra.py   server tiruan CRM/SCM/HRM

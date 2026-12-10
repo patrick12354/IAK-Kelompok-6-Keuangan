@@ -2,6 +2,7 @@
 {% from "_macros.html" import icon, status_badge, jurnal_list, antrean_list, empty %}
 {% block title %}{{ inv.invoice_id }}{% endblock %}
 {% block crumb %}<p class="crumb"><a href="{{ url_for('ui.daftar_invoice') }}">Invoice</a> / {{ inv.invoice_id }}</p>{% endblock %}
+{% block aksi_pdf %}<a class="btn" href="{{ url_for('pdf.invoice', invoice_id=inv.invoice_id) }}">{{ icon('download', 'i-sm') }}Unduh PDF</a>{% endblock %}
 {% block content %}
 {% if inv.status == 'lewat_jatuh_tempo' %}
   <div class="alert alert-bad" style="margin-bottom:16px">{{ icon('alert', 'i-sm') }}<span>Invoice lewat jatuh tempo dan langganan <b>{{ inv.langganan_id }}</b> sudah diminta ditangguhkan. Setelah dibayar, Keuangan mengirim status <code>aktif</code> ke CRM.</span></div>

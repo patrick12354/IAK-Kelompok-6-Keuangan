@@ -2,6 +2,7 @@
 {% from "_macros.html" import icon, empty %}
 {% block title %}Jurnal{% endblock %}
 {% block crumb %}<p class="crumb">Pembukuan · dibuat otomatis oleh mesin jurnal, tidak ada yang diketik manual</p>{% endblock %}
+{% block aksi_pdf %}<a class="btn" href="{{ url_for('pdf.jurnal') }}">{{ icon('download', 'i-sm') }}Unduh PDF</a>{% endblock %}
 {% block content %}
 <div class="grid g3" style="margin-bottom:16px">
   <div class="card kpi"><div class="kpi-top"><span class="kpi-label">Jumlah jurnal</span></div><div class="kpi-row"><span class="kpi-value">{{ jurnal|length }}</span></div></div>

@@ -376,3 +376,28 @@ def test_login_admin_dan_logout(app):
     assert c.get("/ui/jurnal").status_code == 200
     c.post("/logout")
     assert c.get("/ui/jurnal").status_code == 302
+
+
+# ------------------------------------------------------------------ unduh PDF
+def test_semua_pdf_bisa_diunduh(client, tok):
+    client.post("/v1/invoice", json=invoice_body(), headers=tok("crm"))
+    client.post("/v1/royalti", json=royalti_body(), headers=tok("scm"))
+    client.post("/v1/pembelian-lisensi", json=lisensi_body(), headers=tok("scm"))
+    client.post("/v1/penggajian", json=gaji_body(rincian_pegawai=PEGAWAI), headers=tok("hrm"))
+    client.post("/ui/api/invoice/INV-2026-0001/bayar")
+    urls = ["/ui/pdf/invoice/INV-2026-0001", f"/ui/pdf/utang/ROY-{PERIODE}-LBL-001", "/ui/pdf/utang/BLI-0001",
+            f"/ui/pdf/utang/GAJI-{PERIODE}", "/ui/pdf/jurnal", f"/ui/pdf/jurnal?periode={PERIODE}",
+            "/ui/pdf/buku-besar", "/ui/pdf/buku-besar?akun=1-101", f"/ui/pdf/rekap?periode={PERIODE}"]
+    urls += [f"/ui/pdf/laporan/{j}" for j in ["laba-rugi", "neraca-saldo", "neraca", "arus-kas", "umur-piutang"]]
+    for url in urls:
+        r = client.get(url)
+        assert r.status_code == 200 and r.mimetype == "application/pdf" and r.data[:5] == b"%PDF-", url
+        assert "attachment" in r.headers["Content-Disposition"], url
+    assert client.get("/ui/pdf/invoice/TIDAK-ADA").status_code == 404
+    assert client.get("/ui/pdf/laporan/ngawur").status_code == 404
+    assert client.get("/ui/pdf/buku-besar?akun=9-999").status_code == 404
+
+
+def test_pdf_butuh_login(app):
+    r = app.test_client().get("/ui/pdf/rekap")
+    assert r.status_code == 302 and "/login" in r.headers["Location"]

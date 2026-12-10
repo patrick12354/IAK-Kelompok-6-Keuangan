@@ -5,6 +5,8 @@
 {% macro cek(ok, teks_ok, teks_bad) -%}
   {%- if ok %}<span class="check ok">{{ icon('check', 'i-xs') }}{{ teks_ok }}</span>{% else %}<span class="check bad">{{ icon('alert', 'i-xs') }}{{ teks_bad }}</span>{% endif -%}
 {%- endmacro %}
+{% block aksi_pdf %}<a class="btn" href="{{ url_for('pdf.satu_laporan', jenis=tab, periode=periode, tanggal=tanggal) }}">{{ icon('download', 'i-sm') }}PDF laporan ini</a>
+  <a class="btn btn-primary" href="{{ url_for('pdf.rekap', periode=periode, tanggal=tanggal) }}">{{ icon('download', 'i-sm') }}Rekap buku lengkap</a>{% endblock %}
 {% block content %}
 <div class="toolbar" style="margin-bottom:16px" aria-label="Pemeriksaan silang laporan">
   <span class="small muted" style="margin-right:4px">Pemeriksaan silang</span>

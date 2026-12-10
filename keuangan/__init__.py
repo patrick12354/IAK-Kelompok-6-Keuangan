@@ -56,8 +56,9 @@ def create_app(overrides=None):
         conn.close()
     app.teardown_appcontext(dbmod.close_db)
 
-    from . import api, auth, ui
+    from . import api, auth, pdf, ui
     app.register_blueprint(auth.bp)
+    app.register_blueprint(pdf.bp)
     app.register_blueprint(api.bp)
     app.register_blueprint(ui.bp)
 

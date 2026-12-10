@@ -2,6 +2,8 @@
 {% from "_macros.html" import icon, empty %}
 {% block title %}Buku Besar{% endblock %}
 {% block crumb %}<p class="crumb">Pembukuan · mutasi per akun dengan saldo berjalan</p>{% endblock %}
+{% block aksi_pdf %}<a class="btn" href="{{ url_for('pdf.buku_besar', akun=kode) }}">{{ icon('download', 'i-sm') }}PDF akun ini</a>
+  <a class="btn" href="{{ url_for('pdf.buku_besar') }}">{{ icon('download', 'i-sm') }}PDF semua akun</a>{% endblock %}
 {% block content %}
 <div class="grid g3" style="margin-bottom:16px">
   <div class="card kpi"><div class="kpi-top"><span class="kpi-label">{{ bb.akun.kode }} {{ bb.akun.nama }}</span><span class="delta flat">{{ bb.akun.jenis }}</span></div>

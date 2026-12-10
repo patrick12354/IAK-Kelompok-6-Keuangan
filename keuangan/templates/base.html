@@ -67,6 +67,7 @@
         {% block crumb %}{% endblock %}
         <h1>{% block heading %}{{ self.title() }}{% endblock %}</h1>
       </div>
+      {% block aksi_pdf %}{% endblock %}
       <span class="pill-chip">{{ icon('calendar', 'i-sm') }}{{ PERIODE|periode_nama }}</span>
       <a class="icon-btn" href="{{ url_for('ui.api_docs') }}" title="Dokumentasi API" aria-label="Dokumentasi API">{{ icon('code') }}</a>
       <a class="icon-btn" href="{{ url_for('ui.log') }}" title="{{ JUMLAH_GAGAL ~ ' panggilan gagal' if JUMLAH_GAGAL else 'Tidak ada panggilan gagal' }}" aria-label="Notifikasi panggilan gagal">{{ icon('bell') }}{% if JUMLAH_GAGAL %}<span class="badge-dot"></span>{% endif %}</a>
