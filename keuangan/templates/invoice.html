@@ -26,6 +26,8 @@
     <label class="small muted" for="tanggal-acuan">Tanggal acuan</label>
     <input type="date" id="tanggal-acuan" value="{{ HARI_INI }}">
     <button class="btn" data-aksi="jatuh-tempo" title="Tandai invoice belum bayar yang jatuh temponya sudah lewat, lalu minta CRM menangguhkan langganannya">{{ icon('clock', 'i-sm') }}Cek jatuh tempo</button>
+    {% set n_buka = hitung.get('belum_bayar', 0) + hitung.get('lewat_jatuh_tempo', 0) %}
+    {% if n_buka %}<button class="btn btn-primary" data-aksi="bayar-semua" data-url="{{ url_for('ui.aksi_bayar_semua_invoice') }}" data-n="{{ n_buka }}" data-total="{{ total_piutang|rp }}" data-jenis="invoice" data-tujuan="CRM">{{ icon('wallet', 'i-sm') }}Bayar semua ({{ n_buka }})</button>{% endif %}
   </div>
   <nav class="ptabs" aria-label="Filter status">
     <a href="?" class="ptab {{ 'aktif' if not status }}">Semua<span class="n">{{ semua }}</span></a>

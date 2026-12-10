@@ -374,6 +374,42 @@ def aksi_bayar_invoice(invoice_id):
     return _aksi(lambda: layanan.bayar_invoice(get_db(), invoice_id))
 
 
+def _bayar_semua(ids, bayar):
+    """Bayar satu per satu supaya tiap dokumen punya pembayaran, jurnal, dan panggilan balik sendiri.
+    Dokumen yang gagal (mis. rekening pemasok belum bisa diambil) dilewati dan dilaporkan."""
+    db = get_db()
+    dibayar, gagal, panggilan_gagal, total = [], [], 0, 0
+    for doc_id, jumlah in ids:
+        try:
+            h = bayar(db, doc_id)
+        except LayananError as e:
+            if e.status != 409:  # 409 = sudah dibayar di tab lain, bukan kegagalan
+                gagal.append({"id": doc_id, "error": e.body().get("error")})
+            continue
+        dibayar.append(doc_id)
+        total += jumlah
+        if h.get("panggilan") and not h["panggilan"].get("ok"):
+            panggilan_gagal += 1
+    return {"dibayar": dibayar, "jumlah": len(dibayar), "total": total, "gagal": gagal,
+            "panggilan_gagal": panggilan_gagal}
+
+
+@bp.post("/api/invoice/bayar-semua")
+def aksi_bayar_semua_invoice():
+    rows = get_db().execute("SELECT invoice_id, jumlah FROM invoice WHERE status IN ('belum_bayar', 'lewat_jatuh_tempo') "
+                            "ORDER BY invoice_id").fetchall()
+    return jsonify(_bayar_semua([(r[0], r[1]) for r in rows], layanan.bayar_invoice))
+
+
+@bp.post("/api/utang/<jenis>/bayar-semua")
+def aksi_bayar_semua_utang(jenis):
+    if jenis not in JENIS_UTANG:
+        return jsonify({"error": f"jenis utang {jenis} tidak dikenal"}), 404
+    rows = get_db().execute("SELECT utang_id, jumlah FROM utang WHERE jenis = ? AND status = 'menunggu_bayar' "
+                            "ORDER BY dibuat_pada, utang_id", (jenis,)).fetchall()
+    return jsonify(_bayar_semua([(r[0], r[1]) for r in rows], layanan.bayar_utang))
+
+
 @bp.post("/api/jatuh-tempo")
 def aksi_jatuh_tempo():
     data = request.get_json(silent=True) or {}

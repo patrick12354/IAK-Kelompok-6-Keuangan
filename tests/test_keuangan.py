@@ -401,3 +401,31 @@ def test_semua_pdf_bisa_diunduh(client, tok):
 def test_pdf_butuh_login(app):
     r = app.test_client().get("/ui/pdf/rekap")
     assert r.status_code == 302 and "/login" in r.headers["Location"]
+
+
+# ------------------------------------------------------------------ bayar semua
+def test_bayar_semua_invoice(client, tok, mitra):
+    for i in (31, 32, 33):
+        client.post("/v1/invoice", json=invoice_body(ref=f"SUB-00{i}-{PERIODE}", langganan_id=f"SUB-00{i}"),
+                    headers=tok("crm"))
+    client.post("/ui/api/invoice/INV-2026-0002/bayar")  # satu sudah lunas lebih dulu
+    r = client.post("/ui/api/invoice/bayar-semua").json
+    assert r["dibayar"] == ["INV-2026-0001", "INV-2026-0003"] and r["gagal"] == [] and r["total"] == 2 * 86990
+    assert len(mitra.ke("crm", "/v1/langganan/")) == 3  # tiap invoice memberi tahu CRM
+    assert client.get("/ui/invoice").status_code == 200
+    assert client.post("/ui/api/invoice/bayar-semua").json["jumlah"] == 0
+
+
+def test_bayar_semua_utang_lanjut_walau_satu_gagal(client, tok, mitra):
+    client.post("/v1/royalti", json=royalti_body(), headers=tok("scm"))
+    client.post("/v1/royalti", json=royalti_body(ref=f"ROY-{PERIODE}-LBL-099", pemasok_id="LBL-099"), headers=tok("scm"))
+    client.post("/v1/penggajian", json=gaji_body(), headers=tok("hrm"))
+    r = client.post("/ui/api/utang/royalti/bayar-semua").json
+    assert r["dibayar"] == [f"ROY-{PERIODE}-LBL-001"]
+    assert [g["id"] for g in r["gagal"]] == [f"ROY-{PERIODE}-LBL-099"]  # rekening pemasok tidak ada di SCM
+    mitra.mati.add("hrm")
+    g = client.post("/ui/api/utang/gaji/bayar-semua").json
+    assert g["jumlah"] == 1 and g["panggilan_gagal"] == 1  # tersimpan, panggilan balik masuk antrean
+    assert client.post("/ui/api/utang/ngawur/bayar-semua").status_code == 404
+    for jenis in ("royalti", "gaji"):
+        assert client.get(f"/ui/utang/{jenis}").status_code == 200

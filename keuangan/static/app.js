@@ -94,6 +94,19 @@
         return [`${id} dibayar · ${d.jurnal_id} dibuat`, p.sub, p.jenis];
       });
     },
+    async "bayar-semua"(btn) {
+      const { url, n, total, jenis, tujuan } = btn.dataset;
+      const ke = tujuan ? ` Setiap dokumen punya jurnal sendiri, lalu ${tujuan} diberi tahu satu per satu.` : " Setiap dokumen punya jurnal sendiri.";
+      if (!(await konfirmasi(`Bayar semua ${jenis}?`, `Catat pembayaran ${n} ${jenis} sebesar ${total} (simulasi).${ke}`, `Bayar ${n} ${jenis}`))) return;
+      return jalankan(btn, url, {}, (d) => {
+        const catatan = [];
+        if (d.gagal.length) catatan.push(`${d.gagal.length} gagal: ${d.gagal.map((g) => `${g.id} (${g.error})`).join("; ")}`);
+        if (d.panggilan_gagal) catatan.push(`${d.panggilan_gagal} panggilan ke ${tujuan} gagal dan masuk antrean, cek Log API`);
+        const judul = d.jumlah ? `${d.jumlah} ${jenis} dibayar` : `Tidak ada ${jenis} yang dibayar`;
+        const jenisToast = d.gagal.length && !d.jumlah ? "bad" : (d.gagal.length || d.panggilan_gagal ? "warn" : "ok");
+        return [judul, catatan.join(". ") || (tujuan ? `${tujuan} sudah diberi tahu untuk semua dokumen.` : "Semua tercatat di jurnal."), jenisToast];
+      });
+    },
     async "jatuh-tempo"(btn) {
       const input = document.getElementById("tanggal-acuan");
       const tanggal = input ? input.value : "";

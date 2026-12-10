@@ -27,6 +27,8 @@
     <nav class="ptabs bare" aria-label="Jenis utang">
       {% for k, v in JENIS_UTANG.items() %}<a class="ptab {{ 'aktif' if k == jenis }}" href="{{ url_for('ui.daftar_utang', jenis=k) }}">{{ v.judul|replace('Utang ', '') }}</a>{% endfor %}
     </nav>
+    {% set n_buka = utang|selectattr('status', 'equalto', 'menunggu_bayar')|list|length %}
+    {% if n_buka %}<button class="btn btn-primary" data-aksi="bayar-semua" data-url="{{ url_for('ui.aksi_bayar_semua_utang', jenis=jenis) }}" data-n="{{ n_buka }}" data-total="{{ total|rp }}" data-jenis="{{ info.judul|replace('Utang ', '')|lower }}" data-tujuan="{{ tujuan }}">{{ icon('wallet', 'i-sm') }}Bayar semua ({{ n_buka }})</button>{% endif %}
   </div>
   <div class="table-wrap">
     {% if utang %}
