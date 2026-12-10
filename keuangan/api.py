@@ -48,7 +48,10 @@ def _catat_log(resp):
         mitra = getattr(g, "client_id", None)
         if not mitra and isinstance(body, dict):
             mitra = body.get("client_id")
-        resp_teks = resp.get_data(as_text=True) if not resp.direct_passthrough else ""
+        if resp.mimetype == "application/pdf":
+            resp_teks = json.dumps({"file": "PDF", "nama": resp.headers.get("Content-Disposition", "")})
+        else:
+            resp_teks = resp.get_data(as_text=True) if not resp.direct_passthrough else ""
         if p == "/oauth/token" and resp.status_code == 200:
             resp_teks = json.dumps({"access_token": "***", "token_type": "Bearer", "expires_in": UMUR_TOKEN})
         get_db().execute(
@@ -152,6 +155,63 @@ def post_invoice():
 @butuh_token()
 def get_invoice(invoice_id):
     return _jalankan(lambda: layanan.ambil_invoice(get_db(), invoice_id))
+
+
+# ------------------------------------------------------------------ unduh PDF dokumen sendiri
+def _boleh_lihat(pengirim):
+    """Dokumen hanya boleh diunduh oleh sistem yang mengirimnya (client demo boleh semua)."""
+    return g.client_id in (pengirim, "demo")
+
+
+@bp.get("/v1/invoice/<invoice_id>/pdf")
+@butuh_token("crm", "demo")
+def pdf_invoice(invoice_id):
+    """Invoice PDF untuk CRM. Bisa pakai invoice_id (INV-2026-0001) atau ref CRM (SUB-0031-2026-12).
+    Setelah lunas, PDF yang sama memuat bukti pembayarannya."""
+    from . import pdf
+    row = get_db().execute("SELECT invoice_id, pengirim FROM invoice WHERE invoice_id = ? OR ref = ? "
+                           "ORDER BY invoice_id LIMIT 1", (invoice_id, invoice_id)).fetchone()
+    if row is None:
+        return err(404, f"invoice {invoice_id} tidak ditemukan")
+    if not _boleh_lihat(row["pengirim"]):
+        return err(401, f"invoice {invoice_id} bukan milik client {g.client_id}")
+    return pdf.pdf_invoice(row["invoice_id"])
+
+
+def _pdf_utang(jenis, utang_id):
+    from . import pdf
+    row = get_db().execute("SELECT utang_id, jenis, pengirim FROM utang WHERE utang_id = ? OR ref = ? LIMIT 1",
+                           (utang_id, utang_id)).fetchone()
+    if row is None or row["jenis"] != jenis:
+        return err(404, f"{layanan.LABEL_JENIS[jenis]} {utang_id} tidak ditemukan")
+    if not _boleh_lihat(row["pengirim"]):
+        return err(401, f"{utang_id} bukan milik client {g.client_id}")
+    return pdf.pdf_utang(row["utang_id"])
+
+
+@bp.get("/v1/royalti/<utang_id>/pdf")
+@butuh_token("scm", "demo")
+def pdf_royalti(utang_id):
+    """Voucher utang royalti, atau bukti pembayaran setelah dibayar."""
+    return _pdf_utang("royalti", utang_id)
+
+
+@bp.get("/v1/pembelian-lisensi/<utang_id>/pdf")
+@butuh_token("scm", "demo")
+def pdf_lisensi(utang_id):
+    return _pdf_utang("lisensi", utang_id)
+
+
+@bp.get("/v1/tagihan-vendor/<utang_id>/pdf")
+@butuh_token("scm", "demo")
+def pdf_vendor(utang_id):
+    return _pdf_utang("vendor", utang_id)
+
+
+@bp.get("/v1/penggajian/<utang_id>/pdf")
+@butuh_token("hrm", "demo")
+def pdf_penggajian(utang_id):
+    return _pdf_utang("gaji", utang_id)
 
 
 @bp.post("/v1/royalti")

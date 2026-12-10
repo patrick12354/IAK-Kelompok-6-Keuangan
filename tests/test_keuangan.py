@@ -443,3 +443,35 @@ def get_log_terakhir(client):
     import sqlite3
     conn = sqlite3.connect(client.application.config["DATABASE"])
     return conn.execute("SELECT MAX(id) FROM log_api WHERE status_code = 409").fetchone()[0]
+
+
+# ------------------------------------------------------------------ PDF lewat API untuk sistem lain
+def test_api_pdf_dokumen_sendiri(client, tok, mitra):
+    client.post("/v1/invoice", json=invoice_body(), headers=tok("crm"))
+    client.post("/v1/royalti", json=royalti_scm_body(), headers=tok("scm"))
+    client.post("/v1/pembelian-lisensi", json=lisensi_body(), headers=tok("scm"))
+    client.post("/v1/tagihan-vendor", json=vendor_body(), headers=tok("scm"))
+    client.post("/v1/penggajian", json=gaji_body(rincian_pegawai=PEGAWAI), headers=tok("hrm"))
+    client.post("/ui/api/invoice/INV-2026-0001/bayar")
+    boleh = [("crm", "/v1/invoice/INV-2026-0001/pdf"), ("crm", f"/v1/invoice/SUB-0031-{PERIODE}/pdf"),
+             ("scm", "/v1/royalti/ROY-0001/pdf"), ("scm", "/v1/pembelian-lisensi/BLI-0001/pdf"),
+             ("scm", f"/v1/tagihan-vendor/CDN-{PERIODE}/pdf"), ("hrm", f"/v1/penggajian/GAJI-{PERIODE}/pdf"),
+             ("demo", "/v1/invoice/INV-2026-0001/pdf")]
+    for cid, url in boleh:
+        r = client.get(url, headers=tok(cid))
+        assert r.status_code == 200 and r.data[:5] == b"%PDF-", (cid, url, r.status_code)
+        assert "attachment" in r.headers["Content-Disposition"]
+    assert "inline" in client.get("/v1/invoice/INV-2026-0001/pdf?lihat=1", headers=tok("crm")).headers["Content-Disposition"]
+    # hanya pemilik dokumen
+    assert client.get("/v1/invoice/INV-2026-0001/pdf", headers=tok("scm")).status_code == 401
+    assert client.get("/v1/royalti/ROY-0001/pdf", headers=tok("hrm")).status_code == 401
+    assert client.get(f"/v1/penggajian/GAJI-{PERIODE}/pdf", headers=tok("scm")).status_code == 401
+    assert client.get("/v1/invoice/INV-2026-0001/pdf").status_code == 401  # tanpa token
+    # tidak ada / jenis salah
+    assert client.get("/v1/invoice/INV-9999/pdf", headers=tok("crm")).json["error"]
+    assert client.get("/v1/royalti/BLI-0001/pdf", headers=tok("scm")).status_code == 404
+    # tercatat di log tanpa isi biner
+    import sqlite3
+    conn = sqlite3.connect(client.application.config["DATABASE"])
+    resp = conn.execute("SELECT resp_body FROM log_api WHERE path LIKE '/v1/royalti/ROY-0001/pdf%'").fetchone()[0]
+    assert '"file": "PDF"' in resp

@@ -24,6 +24,11 @@
         {{ ep('GET', '/v1/gaji?id_pegawai=', 'scm, hrm', 'Slip gaji satu pegawai per periode (dari rincian_pegawai HRM)', '200 400 401') }}
         {{ ep('POST', '/v1/penggajian', 'hrm', 'Catat total gaji satu periode (+ rincian_pegawai opsional)', '201 400 401 409') }}
         {{ ep('POST', '/v1/tagihan-vendor', 'scm', 'Catat biaya CDN/cloud', '201 400 401 409') }}
+        {{ ep('GET', '/v1/invoice/{id}/pdf', 'crm', 'Unduh invoice PDF (id = INV-… atau ref CRM). Setelah lunas memuat bukti bayar. Tambah ?lihat=1 untuk dibuka di browser', '200 401 404') }}
+        {{ ep('GET', '/v1/royalti/{id}/pdf', 'scm', 'Unduh voucher utang royalti, atau bukti pembayaran setelah dibayar', '200 401 404') }}
+        {{ ep('GET', '/v1/pembelian-lisensi/{id}/pdf', 'scm', 'Unduh voucher/bukti bayar pembelian lisensi', '200 401 404') }}
+        {{ ep('GET', '/v1/tagihan-vendor/{id}/pdf', 'scm', 'Unduh voucher/bukti bayar tagihan vendor', '200 401 404') }}
+        {{ ep('GET', '/v1/penggajian/{id}/pdf', 'hrm', 'Unduh voucher/bukti bayar penggajian, lengkap dengan rincian per pegawai', '200 401 404') }}
         {{ ep('GET', '/v1/laporan/laba-rugi?periode=', 'semua', 'Pendapatan, beban, laba rugi periode', '200 400 401') }}
         {{ ep('GET', '/v1/laporan/umur-piutang?tanggal=', 'semua', 'Invoice belum lunas per kelompok umur', '200 400 401') }}
         {{ ep('GET', '/v1/laporan/neraca-saldo?periode=', 'semua', 'Saldo tiap akun dan cek seimbang', '200 400 401') }}
@@ -108,6 +113,10 @@ GET /v1/gaji?id_pegawai=EMP-002        (client scm)
          "data": [ { "periode": "2026-12", "gaji_pokok": 16000000,
                      "tunjangan": 1600000, "potongan": 0, "total": 17600000,
                      "status_bayar": "belum dibayar" } ] }
+
+GET /v1/royalti/ROY-0001/pdf           (client scm; sama untuk invoice, lisensi, vendor, penggajian)
+-> 200 application/pdf, Content-Disposition: attachment; filename=ROY-0001.pdf
+   Hanya sistem pengirim dokumen yang boleh mengunduh; client lain 401.
 
 POST /v1/penggajian                    (client hrm)
 { "ref": "GAJI-2026-12", "periode": "2026-12",

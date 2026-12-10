@@ -376,6 +376,11 @@ LAPORAN = {
 # ------------------------------------------------------------------ rute
 @bp.get("/invoice/<invoice_id>")
 def invoice(invoice_id):
+    return pdf_invoice(invoice_id)
+
+
+def pdf_invoice(invoice_id):
+    """Juga dipakai API /v1/.../pdf untuk sistem lain."""
     db = get_db()
     inv = db.execute("SELECT * FROM invoice WHERE invoice_id = ?", (invoice_id,)).fetchone()
     if inv is None:
@@ -415,6 +420,11 @@ def invoice(invoice_id):
 
 @bp.get("/utang/<utang_id>")
 def utang(utang_id):
+    return pdf_utang(utang_id)
+
+
+def pdf_utang(utang_id):
+    """Juga dipakai API /v1/.../pdf untuk sistem lain."""
     db = get_db()
     u = db.execute("SELECT * FROM utang WHERE utang_id = ?", (utang_id,)).fetchone()
     if u is None:
